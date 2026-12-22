@@ -19,7 +19,8 @@ const securityHeaders = [
   },
   {
     key: "Permissions-Policy",
-    value: "camera=(), microphone=(), geolocation=()",
+    // camera=(self): the barcode scanner needs it; camera=() blocks getUserMedia.
+    value: "camera=(self), microphone=(), geolocation=()",
   },
   {
     key: "X-XSS-Protection",
