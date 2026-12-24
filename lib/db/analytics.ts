@@ -29,13 +29,24 @@ function asRecord(v: unknown): Record<string, unknown> {
 
 export type BusinessPnl = {
   revenue: number;
+  /** Part of revenue still owed by customers. */
+  creditPending: number;
   cogs: number;
+  /** Part of cogs from sales made before costs were recorded. */
+  cogsEstimated: number;
+  missingCostLines: number;
   grossProfit: number;
   operatingExpenses: number;
-  operatingProfit: number;
   financialExpenses: number;
+  /** Before owner withdrawals. */
+  storeProfit: number;
   personalExpenses: number;
+  /** After owner withdrawals. */
   netProfit: number;
+  /** Goods missing after counts, waste and gifts, at cost. Not deducted. */
+  inventoryAdjustments: number;
+  /** Goods taken for personal use, at cost. Not deducted. */
+  personalUseGoods: number;
 };
 
 export type BusinessCashPosition = {
@@ -43,6 +54,10 @@ export type BusinessCashPosition = {
   bankIncome: number;
   inventoryPurchases: number;
   totalExpenses: number;
+  /** Null until the owner counts the money for the first time. */
+  countedAt: string | null;
+  cashBalance: number;
+  bankBalance: number;
   availableBalance: number;
   recurringExpenseCount: number;
 };
@@ -51,7 +66,7 @@ export type BusinessPrevTotals = {
   revenue: number;
   purchases: number;
   margin: number;
-  operatingProfit: number;
+  storeProfit: number;
   netProfit: number;
 };
 
@@ -60,6 +75,7 @@ export type BusinessOverviewData = {
   prevTotals: BusinessPrevTotals | null;
   pnl: BusinessPnl;
   cashPosition: BusinessCashPosition;
+  accountsReceivable: number;
   series: { key: string; revenue: number; purchases: number; margin: number }[];
   topProducts: { productId: string; productName: string; revenue: number; unitsSold: number }[];
   lowStockCount: number;
@@ -167,33 +183,37 @@ export async function fetchBusinessOverview(
           revenue: asNumber(prev.revenue),
           purchases: asNumber(prev.purchases),
           margin: asNumber(prev.margin),
-          operatingProfit: asNumber(prev.operating_profit),
+          storeProfit: asNumber(prev.store_profit),
           netProfit: asNumber(prev.net_profit),
         }
       : null,
     pnl: {
-      revenue: asNumber(pnl.revenue) || revenue,
-      cogs: asNumber(pnl.cogs) || purchases,
-      grossProfit: asNumber(pnl.gross_profit) || margin,
+      revenue: asNumber(pnl.revenue),
+      creditPending: asNumber(pnl.credit_pending),
+      cogs: asNumber(pnl.cogs),
+      cogsEstimated: asNumber(pnl.cogs_estimated),
+      missingCostLines: asNumber(pnl.missing_cost_lines),
+      grossProfit: asNumber(pnl.gross_profit),
       operatingExpenses: asNumber(pnl.operating_expenses),
-      operatingProfit: asNumber(pnl.operating_profit) || margin - asNumber(pnl.operating_expenses),
       financialExpenses: asNumber(pnl.financial_expenses),
+      storeProfit: asNumber(pnl.store_profit),
       personalExpenses: asNumber(pnl.personal_expenses),
-      netProfit:
-        asNumber(pnl.net_profit) ||
-        margin -
-          asNumber(pnl.operating_expenses) -
-          asNumber(pnl.financial_expenses) -
-          asNumber(pnl.personal_expenses),
+      netProfit: asNumber(pnl.net_profit),
+      inventoryAdjustments: asNumber(pnl.inventory_adjustments),
+      personalUseGoods: asNumber(pnl.personal_use_goods),
     },
     cashPosition: {
       cashIncome: asNumber(cash.cash_income),
       bankIncome: asNumber(cash.bank_income),
       inventoryPurchases: asNumber(cash.inventory_purchases),
       totalExpenses: asNumber(cash.total_expenses),
+      countedAt: asString(cash.counted_at) || null,
+      cashBalance: asNumber(cash.cash_balance),
+      bankBalance: asNumber(cash.bank_balance),
       availableBalance: asNumber(cash.available_balance),
       recurringExpenseCount: asNumber(cash.recurring_expense_count),
     },
+    accountsReceivable: asNumber(root.accounts_receivable),
     series: asArray(root.series).map((row) => {
       const r = asRecord(row);
       return {

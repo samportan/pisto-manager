@@ -76,6 +76,8 @@ export function useRecordSalePayment() {
       if (orgId) {
         void queryClient.invalidateQueries({ queryKey: ["sales", orgId] });
         void queryClient.invalidateQueries({ queryKey: ["customer-balances", orgId] });
+        void queryClient.invalidateQueries({ queryKey: ["business-overview", orgId] });
+        void queryClient.invalidateQueries({ queryKey: ["sale-insights", orgId] });
       }
     },
   });
@@ -105,6 +107,8 @@ export function useRecordCustomerPayment() {
       if (!orgId) return;
       void queryClient.invalidateQueries({ queryKey: ["sales", orgId] });
       void queryClient.invalidateQueries({ queryKey: ["customer-balances", orgId] });
+      void queryClient.invalidateQueries({ queryKey: ["business-overview", orgId] });
+      void queryClient.invalidateQueries({ queryKey: ["sale-insights", orgId] });
       void queryClient.invalidateQueries({
         queryKey: salePaymentKeys.openByCustomer(orgId, result.customer_id),
       });
