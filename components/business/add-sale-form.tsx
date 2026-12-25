@@ -51,6 +51,8 @@ type Line = { key: string; product_id: string; quantity: string; unit_price: str
 type Props = {
   products: Product[];
   customers: Contact[];
+  /** Products already picked in the quick sale. */
+  initialItems?: { product: Product; quantity: number }[];
   onSubmit: (payload: {
     customer_id: string | null;
     date: string;
@@ -64,7 +66,14 @@ type Props = {
   isSubmitting?: boolean;
 };
 
-export function AddSaleForm({ products, customers, onSubmit, onCancel, isSubmitting }: Props) {
+export function AddSaleForm({
+  products,
+  customers,
+  initialItems,
+  onSubmit,
+  onCancel,
+  isSubmitting,
+}: Props) {
   const { t, intlLocale, currency } = useT();
   const toast = useAppToast();
   const fmt = (v: number) => formatMoneyDisplay(v, { currency, locale: intlLocale });
@@ -77,9 +86,16 @@ export function AddSaleForm({ products, customers, onSubmit, onCancel, isSubmitt
   const [partialAmount, setPartialAmount] = React.useState("");
   const [dateLocal, setDateLocal] = React.useState(() => toDatetimeLocalValue(new Date()));
   const [notes, setNotes] = React.useState("");
-  const [lines, setLines] = React.useState<Line[]>([
-    { key: crypto.randomUUID(), product_id: "", quantity: "1", unit_price: "" },
-  ]);
+  const [lines, setLines] = React.useState<Line[]>(() =>
+    initialItems?.length
+      ? initialItems.map(({ product, quantity }) => ({
+          key: crypto.randomUUID(),
+          product_id: product.id,
+          quantity: String(quantity),
+          unit_price: formatMoneyInputValue(Number(product.sale_price)),
+        }))
+      : [{ key: crypto.randomUUID(), product_id: "", quantity: "1", unit_price: "" }]
+  );
   const [scannerOpen, setScannerOpen] = React.useState(false);
   const [lastScannedKey, setLastScannedKey] = React.useState<string | null>(null);
   const linesRef = React.useRef(lines);

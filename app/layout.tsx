@@ -79,7 +79,12 @@ export default async function RootLayout({
               <TooltipProvider>
                 <SupabaseConnectionLogger />
                 {children}
-                <Toaster richColors closeButton />
+                <Toaster
+                  richColors
+                  closeButton
+                  // Phones: clear the bottom menu and the action bar above it.
+                  mobileOffset={{ bottom: "calc(9rem + env(safe-area-inset-bottom))" }}
+                />
               </TooltipProvider>
             </I18nRoot>
           </QueryProvider>

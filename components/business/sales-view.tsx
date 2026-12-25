@@ -481,7 +481,7 @@ export function SalesView({ embedded = false, customerFilter }: Props) {
                 type="button"
                 size="sm"
                 className="gap-1.5"
-                render={<Link href="/dashboard/business/sales/new" />}
+                render={<Link href="/dashboard/business/sell" />}
               >
                 <Plus className="size-4" aria-hidden />
                 {t("business.newSaleDoc")}

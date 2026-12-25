@@ -85,11 +85,27 @@ export function BottomNav() {
         className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
         aria-label="Main"
       >
-        <ul className="mx-auto grid max-w-lg grid-cols-4">
+        <ul className="mx-auto grid max-w-lg grid-cols-5">
           {bottomPrimaryItems.map((item) => {
             const Icon = item.icon;
             const active = isNavActive(pathname, item.href);
             const title = t(item.titleKey);
+            if (item.href === "/dashboard/business/sell") {
+              return (
+                <li key={item.href}>
+                  <Link
+                    href={item.href}
+                    aria-current={active ? "page" : undefined}
+                    className="flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 text-[0.7rem] font-semibold text-foreground"
+                  >
+                    <span className="flex h-8 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                      <Icon className="size-5" aria-hidden />
+                    </span>
+                    <span className="max-w-full truncate leading-none">{title}</span>
+                  </Link>
+                </li>
+              );
+            }
             return (
               <li key={item.href}>
                 <Link

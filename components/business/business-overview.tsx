@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   Boxes,
   HandCoins,
+  House,
   Package,
   Receipt,
   ShoppingCart,
@@ -513,11 +514,16 @@ export function BusinessOverview() {
 
       <div className="mt-6">
         <h2 className="mb-3 text-base font-medium tracking-tight">{t("business.quickActions")}</h2>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <Quick
-            href="/dashboard/business/sales/new"
+            href="/dashboard/business/sell"
             label={t("business.newSale")}
             icon={ShoppingCart}
+          />
+          <Quick
+            href="/dashboard/business/sell?modo=casa"
+            label={t("business.houseAction")}
+            icon={House}
           />
           <Quick
             href="/dashboard/business/purchases/new"

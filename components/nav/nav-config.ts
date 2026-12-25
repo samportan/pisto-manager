@@ -5,6 +5,7 @@ import {
   Package,
   Receipt,
   ShoppingCart,
+  Store,
   Users,
 } from "lucide-react";
 
@@ -16,6 +17,7 @@ export type NavItem = {
 
 export const businessNavItems: NavItem[] = [
   { titleKey: "nav.overview", href: "/dashboard/business", icon: LayoutDashboard },
+  { titleKey: "nav.sell", href: "/dashboard/business/sell", icon: Store },
   { titleKey: "nav.products", href: "/dashboard/business/products", icon: Package },
   { titleKey: "nav.contacts", href: "/dashboard/business/contacts", icon: Users },
   { titleKey: "nav.sales", href: "/dashboard/business/sales", icon: ShoppingCart },
@@ -33,6 +35,7 @@ export function isNavActive(pathname: string, href: string) {
 const bottomPrimaryHrefs = [
   "/dashboard/business",
   "/dashboard/business/sales",
+  "/dashboard/business/sell",
   "/dashboard/business/products",
 ];
 

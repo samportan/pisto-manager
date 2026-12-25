@@ -67,7 +67,8 @@
     "noBusiness": "No business",
     "createBusiness": "Create business",
     "needBusinessTitle": "Create your business",
-    "needBusinessBody": "Pisto runs sales, stock, purchases, and business expenses."
+    "needBusinessBody": "Pisto runs sales, stock, purchases, and business expenses.",
+    "sell": "Sell"
   },
   "dashboard": {
     "title": "Overview",
@@ -617,7 +618,28 @@
     "cashCountAgain": "Count again",
     "cashCountHint": "Enter what you have right now. Record today's pending sales and expenses first.",
     "cashCountSaved": "Cash balance saved",
-    "accountsReceivableHint": "Total outstanding, all dates"
+    "accountsReceivableHint": "Total outstanding, all dates",
+    "sellModeLabel": "Type of exit",
+    "sellModeSale": "Charge",
+    "sellModeHouse": "For home",
+    "sellCount": "{count} product(s)",
+    "sellCharge": "Charge",
+    "sellStock": "{stock} left",
+    "sellClearSearch": "Clear search",
+    "sellMoreHint": "Search or scan to see the rest.",
+    "sellReviewTitle": "Review sale",
+    "sellEmpty": "Tap a product to add it.",
+    "sellMoreOptions": "Credit, card or another price",
+    "sellSaved": "Sale saved: {total}",
+    "sellNoPrice": "{name} has no price. Set one in Products.",
+    "houseAction": "I took it home",
+    "houseHint": "Record what you take for yourself. It lowers stock and is not a sale.",
+    "houseReview": "Review",
+    "houseReviewHint": "Deducted from stock. Not added to sales or cash.",
+    "houseConfirm": "Record for home",
+    "houseSaved": "Recorded for home: {count} product(s)",
+    "houseUndo": "Undo",
+    "houseUndone": "Done, stock is back to what it was."
   },
   "common": {
     "save": "Save",

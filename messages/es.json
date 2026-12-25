@@ -67,7 +67,8 @@
     "noBusiness": "Sin negocio",
     "createBusiness": "Crear negocio",
     "needBusinessTitle": "Crea tu negocio",
-    "needBusinessBody": "Pisto administra ventas, stock, compras y gastos del negocio."
+    "needBusinessBody": "Pisto administra ventas, stock, compras y gastos del negocio.",
+    "sell": "Vender"
   },
   "dashboard": {
     "title": "Resumen",
@@ -617,7 +618,28 @@
     "cashCountAgain": "Contar de nuevo",
     "cashCountHint": "Escribe lo que tienes en este momento. Registra antes las ventas y gastos pendientes de hoy.",
     "cashCountSaved": "Saldo de caja guardado",
-    "accountsReceivableHint": "Total pendiente, de todas las fechas"
+    "accountsReceivableHint": "Total pendiente, de todas las fechas",
+    "sellModeLabel": "Tipo de salida",
+    "sellModeSale": "Cobrar",
+    "sellModeHouse": "Para la casa",
+    "sellCount": "{count} producto(s)",
+    "sellCharge": "Cobrar",
+    "sellStock": "Hay {stock}",
+    "sellClearSearch": "Borrar búsqueda",
+    "sellMoreHint": "Busca o escanea para ver el resto.",
+    "sellReviewTitle": "Revisar venta",
+    "sellEmpty": "Toca un producto para agregarlo.",
+    "sellMoreOptions": "Fiado, tarjeta u otro precio",
+    "sellSaved": "Venta guardada: {total}",
+    "sellNoPrice": "{name} no tiene precio. Ponle uno en Productos.",
+    "houseAction": "Lo tomé para la casa",
+    "houseHint": "Anota lo que tomas para ti. Baja el stock y no cuenta como venta.",
+    "houseReview": "Revisar",
+    "houseReviewHint": "Se descuenta del stock. No suma a tus ventas ni a la caja.",
+    "houseConfirm": "Anotar para la casa",
+    "houseSaved": "Anotado para la casa: {count} producto(s)",
+    "houseUndo": "Deshacer",
+    "houseUndone": "Listo, el stock volvió a como estaba."
   },
   "common": {
     "save": "Guardar",

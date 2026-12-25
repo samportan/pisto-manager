@@ -97,3 +97,24 @@ export async function getStockMovementsByProductId(
   if (error) throw error;
   return ((data ?? []) as StockMovement[]).map(normalizeMovement);
 }
+
+/** Recent stock that left (or came back) without a sale: own use and count corrections. */
+export async function getRecentUnsoldMovements(
+  orgId: string,
+  days = 90
+): Promise<{ product_id: string; quantity_delta: number }[]> {
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+  const { data, error } = await createClient()
+    .from("stock_movements")
+    .select("product_id, quantity_delta")
+    .eq("organization_id", orgId)
+    .in("reason", ["personal_use", "count_correction"])
+    .gte("created_at", since)
+    .order("created_at", { ascending: false })
+    .limit(1000);
+  if (error) throw error;
+  return (data ?? []).map((row) => ({
+    product_id: row.product_id as string,
+    quantity_delta: Number(row.quantity_delta),
+  }));
+}
