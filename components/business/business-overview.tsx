@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   AlertTriangle,
   Boxes,
+  HandCoins,
   Package,
   Receipt,
   ShoppingCart,
@@ -17,6 +18,7 @@ import {
   BusinessRevenuePurchasesChart,
   HorizontalBarChart,
 } from "@/components/business/business-overview-charts";
+import { CashBalance } from "@/components/business/cash-balance";
 import { PageHeader } from "@/components/business/page-header";
 import { StatCard, StatCardSkeleton } from "@/components/business/stat-card";
 import { Badge } from "@/components/ui/badge";
@@ -148,10 +150,32 @@ export function BusinessOverview() {
   const cashOut = cash ? cash.inventoryPurchases + cash.totalExpenses : 0;
 
   const revenueDelta = prev ? percentChange(month?.revenue ?? 0, prev.revenue) : null;
-  const operatingDelta = prev
-    ? percentChange(pnl?.operatingProfit ?? 0, prev.operatingProfit)
-    : null;
-  const netDelta = prev ? percentChange(pnl?.netProfit ?? 0, prev.netProfit) : null;
+  // A percentage means nothing when the previous month was a loss or zero.
+  const profitDelta =
+    prev && prev.storeProfit > 0
+      ? percentChange(pnl?.storeProfit ?? 0, prev.storeProfit)
+      : null;
+
+  const notes: string[] = [];
+  if (pnl) {
+    if (pnl.creditPending > 0) {
+      notes.push(t("business.pnlNoteCredit", { amount: fmt(pnl.creditPending) }));
+    }
+    if (pnl.cogsEstimated > 0) {
+      notes.push(t("business.pnlNoteEstimated", { amount: fmt(pnl.cogsEstimated) }));
+    }
+    if (pnl.missingCostLines > 0) {
+      notes.push(t("business.pnlNoteMissingCost", { count: pnl.missingCostLines }));
+    }
+    if (pnl.inventoryAdjustments >= 0.005) {
+      notes.push(t("business.pnlNoteShortage", { amount: fmt(pnl.inventoryAdjustments) }));
+    } else if (pnl.inventoryAdjustments <= -0.005) {
+      notes.push(t("business.pnlNoteSurplus", { amount: fmt(-pnl.inventoryAdjustments) }));
+    }
+    if (pnl.personalUseGoods >= 0.005) {
+      notes.push(t("business.pnlNotePersonalGoods", { amount: fmt(pnl.personalUseGoods) }));
+    }
+  }
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6">
@@ -169,7 +193,7 @@ export function BusinessOverview() {
       />
 
       <section className="mt-8 border-b border-border pb-6">
-        <p className="text-sm text-muted-foreground">{t("business.pnlNetProfit")}</p>
+        <p className="text-sm text-muted-foreground">{t("business.pnlStoreProfit")}</p>
         {isLoading || !pnl ? (
           <div className="mt-2 h-12 w-48 animate-pulse rounded-lg bg-muted/50" />
         ) : (
@@ -177,31 +201,38 @@ export function BusinessOverview() {
             <p
               className={cn(
                 "font-display text-5xl tabular-nums tracking-[-0.03em] sm:text-6xl",
-                pnl.netProfit < 0 ? "text-destructive" : "text-primary"
+                pnl.storeProfit < 0 ? "text-destructive" : "text-primary"
               )}
             >
-              {fmt(pnl.netProfit)}
+              {fmt(pnl.storeProfit)}
             </p>
-            {netDelta != null ? (
+            {profitDelta != null ? (
               <span className="text-sm text-muted-foreground">
                 <span
                   className={cn(
                     "font-medium tabular-nums",
-                    netDelta > 0
+                    profitDelta > 0
                       ? "text-success"
-                      : netDelta < 0
+                      : profitDelta < 0
                         ? "text-destructive"
                         : ""
                   )}
                 >
-                  {netDelta > 0 ? "↑" : netDelta < 0 ? "↓" : "—"} {Math.abs(netDelta).toFixed(0)}%
+                  {profitDelta > 0 ? "↑" : profitDelta < 0 ? "↓" : "—"} {Math.abs(profitDelta).toFixed(0)}%
                 </span>{" "}
                 {t("business.vsPreviousPeriod")}
               </span>
             ) : null}
           </div>
         )}
-        <p className="mt-2 text-sm text-muted-foreground">{t("business.overviewHeroHint")}</p>
+        <p className="mt-2 text-sm text-muted-foreground">
+          {pnl && !isLoading
+            ? t("business.overviewHeroHint", {
+                withdrawals: fmt(pnl.personalExpenses),
+                net: fmt(pnl.netProfit),
+              })
+            : null}
+        </p>
       </section>
 
       <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -224,20 +255,18 @@ export function BusinessOverview() {
               href="/dashboard/business/sales"
             />
             <StatCard
-              title={t("business.pnlOperatingProfit")}
-              value={fmt(pnl.operatingProfit)}
-              icon={Wallet}
-              hint={t("business.pnlOperatingProfitHint")}
-              delta={operatingDelta}
-              deltaLabel={t("business.vsPreviousPeriod")}
+              title={t("business.accountsReceivable")}
+              value={fmt(data?.accountsReceivable ?? 0)}
+              icon={HandCoins}
+              hint={t("business.accountsReceivableHint")}
             />
             <StatCard
               title={t("business.cashAvailableBalance")}
-              value={fmt(cash.availableBalance)}
+              value={cash.countedAt ? fmt(cash.availableBalance) : "—"}
               icon={Wallet}
-              tone={cash.availableBalance < 0 ? "danger" : "default"}
-              hint={t("business.cashPositionSubtitle")}
-              href="/dashboard/business/expenses"
+              tone={cash.countedAt && cash.availableBalance < 0 ? "danger" : "default"}
+              hint={cash.countedAt ? undefined : t("business.cashNotCounted")}
+              href="#cash"
             />
             <StatCard
               title={t("business.lowStockItems")}
@@ -286,19 +315,19 @@ export function BusinessOverview() {
                 shareOf={pnl.revenue}
               />
               <PnlRow
-                label={t("business.pnlOperatingProfit")}
-                value={pnl.operatingProfit}
-                fmt={fmt}
-                tone="result"
-                hint={t("business.pnlOperatingProfitHint")}
-                emphasis
-              />
-              <PnlRow
                 label={t("business.pnlFinancialExpenses")}
                 value={pnl.financialExpenses}
                 fmt={fmt}
                 tone="minus"
                 shareOf={pnl.revenue}
+              />
+              <PnlRow
+                label={t("business.pnlStoreProfit")}
+                value={pnl.storeProfit}
+                fmt={fmt}
+                tone="result"
+                hint={t("business.pnlStoreProfitHint")}
+                emphasis
               />
               <PnlRow
                 label={t("business.pnlPersonalExpenses")}
@@ -312,14 +341,20 @@ export function BusinessOverview() {
                 value={pnl.netProfit}
                 fmt={fmt}
                 tone="result"
-                hint={t("business.pnlNetProfitHint")}
                 emphasis
               />
+              {notes.length > 0 ? (
+                <ul className="space-y-1.5 pt-3 text-xs text-muted-foreground">
+                  {notes.map((note) => (
+                    <li key={note}>{note}</li>
+                  ))}
+                </ul>
+              ) : null}
             </div>
           )}
         </section>
 
-        <section className="rounded-xl border border-border bg-card p-5">
+        <section id="cash" className="scroll-mt-20 rounded-xl border border-border bg-card p-5">
           <h2 className="text-base font-medium tracking-tight">{t("business.cashPositionTitle")}</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {t("business.cashPositionSubtitle")}
@@ -328,6 +363,10 @@ export function BusinessOverview() {
             <div className="mt-4 h-56 animate-pulse rounded-lg bg-muted/50" />
           ) : (
             <div className="mt-4 space-y-4">
+              <CashBalance cash={cash} fmt={fmt} />
+              <p className="text-xs font-medium text-muted-foreground">
+                {t("business.cashPeriodMovements")}
+              </p>
               <div className="grid grid-cols-2 gap-2">
                 <div className="rounded-lg border border-border px-3 py-2">
                   <p className="text-xs text-muted-foreground">{t("business.cashInTotal")}</p>
