@@ -629,7 +629,7 @@
     "sellMoreHint": "Busca o escanea para ver el resto.",
     "sellReviewTitle": "Revisar venta",
     "sellEmpty": "Toca un producto para agregarlo.",
-    "sellMoreOptions": "Fiado, tarjeta u otro precio",
+    "sellMoreOptions": "Fiado, tarjeta, precio",
     "sellSaved": "Venta guardada: {total}",
     "sellNoPrice": "{name} no tiene precio. Ponle uno en Productos.",
     "houseAction": "Lo tomé para la casa",
@@ -639,7 +639,12 @@
     "houseConfirm": "Anotar para la casa",
     "houseSaved": "Anotado para la casa: {count} producto(s)",
     "houseUndo": "Deshacer",
-    "houseUndone": "Listo, el stock volvió a como estaba."
+    "houseUndone": "Listo, el stock volvió a como estaba.",
+    "sellSeeDetail": "Ver detalle",
+    "sellEach": "{price} cada uno",
+    "sellCancel": "Cancelar venta",
+    "sellCancelled": "Venta cancelada. No se guardó nada.",
+    "houseCancelled": "Cancelado. No se anotó nada."
   },
   "common": {
     "save": "Guardar",

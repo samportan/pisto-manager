@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { House, ScanBarcode, Search, ShoppingCart, X } from "lucide-react";
+import { ChevronUp, House, ScanBarcode, Search, ShoppingCart, X } from "lucide-react";
 import { toast as sonner } from "sonner";
 
 import { AddSaleForm } from "@/components/business/add-sale-form";
@@ -51,6 +51,7 @@ type Mode = "sale" | "house";
 
 const TILES_SHOWN = 30;
 const EMPTY_CART: Cart = new Map();
+const CANCELLED_TOAST = "sell-cancelled";
 
 export function QuickSellView({ initialMode }: { initialMode: Mode }) {
   const { products, isLoading: productsLoading } = useProducts({ fresh: true });
@@ -151,6 +152,7 @@ function QuickSell({
       return false;
     }
     setCart(setCartQuantity(cart, product.id, wanted));
+    sonner.dismiss(CANCELLED_TOAST);
     return true;
   }
 
@@ -182,7 +184,19 @@ function QuickSell({
     setFullForm(false);
   }
 
+  /** No confirmation to slow the counter down: a mistaken tap can be undone. */
+  function handleCancel() {
+    const cancelled = cart;
+    reset();
+    sonner(t(house ? "business.houseCancelled" : "business.sellCancelled"), {
+      id: CANCELLED_TOAST,
+      duration: 6000,
+      action: { label: t("business.houseUndo"), onClick: () => setCart(cancelled) },
+    });
+  }
+
   function changeMode(next: Mode) {
+    sonner.dismiss(CANCELLED_TOAST);
     setMode(next);
     setScanLog([]);
   }
@@ -430,26 +444,48 @@ function QuickSell({
 
       {lines.length > 0 ? (
         <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-40 border-t border-border bg-background px-4 py-3 md:bottom-0 md:left-[var(--sidebar-width,0px)]">
-          <Button
-            type="button"
-            className="mx-auto flex h-12 w-full max-w-lg justify-between px-4 text-base"
-            onClick={() => setReviewOpen(true)}
-          >
-            <span>{countLabel}</span>
-            <span className="tabular-nums">
+          <div className="mx-auto flex max-w-lg items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setReviewOpen(true)}
+              className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <ChevronUp className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="min-w-0">
+                <span className="block text-sm font-medium">
+                  {t("business.sellSeeDetail")} ({lines.length})
+                </span>
+                <span className="block truncate text-xs text-muted-foreground">
+                  {lines.map((l) => `${l.quantity} × ${l.product.name}`).join(", ")}
+                </span>
+              </span>
+            </button>
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-11 shrink-0 px-2 text-destructive"
+              onClick={handleCancel}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button
+              type="button"
+              className="h-12 shrink-0 px-4 text-base tabular-nums"
+              onClick={() => setReviewOpen(true)}
+            >
               {house ? t("business.houseReview") : `${t("business.sellCharge")} ${fmt(total)}`}
-            </span>
-          </Button>
+            </Button>
+          </div>
         </div>
       ) : null}
 
       <Sheet open={reviewOpen} onOpenChange={setReviewOpen}>
         <SheetContent
           side="bottom"
-          className="z-[60] mx-auto max-h-[85dvh] max-w-lg gap-0 rounded-t-2xl pb-[env(safe-area-inset-bottom)]"
+          className="z-[60] mx-auto max-h-[92dvh] max-w-lg gap-0 overflow-y-auto overscroll-contain rounded-t-2xl pb-[env(safe-area-inset-bottom)]"
           overlayClassName="z-[60]"
         >
-          <SheetHeader>
+          <SheetHeader className="shrink-0 pb-2">
             <SheetTitle className="text-lg">
               {t(house ? "business.sellModeHouse" : "business.sellReviewTitle")}
             </SheetTitle>
@@ -462,13 +498,20 @@ function QuickSell({
             <p className="px-4 pb-8 text-sm text-muted-foreground">{t("business.sellEmpty")}</p>
           ) : (
             <>
-              <ul className="min-h-0 flex-1 divide-y divide-border overflow-y-auto px-4">
+              <ul className="min-h-44 divide-y divide-border overflow-y-auto px-4">
                 {lines.map(({ product, quantity, total: lineTotal }) => {
                   const decimal = isDecimalUom(product.unit_of_measure);
                   return (
                     <li key={product.id} className="py-3">
                       <div className="flex items-start justify-between gap-3">
-                        <p className="min-w-0 text-sm font-medium">{product.name}</p>
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium">{product.name}</p>
+                          {house ? null : (
+                            <p className="text-xs tabular-nums text-muted-foreground">
+                              {t("business.sellEach", { price: fmt(Number(product.sale_price)) })}
+                            </p>
+                          )}
+                        </div>
                         {house ? null : (
                           <p className="shrink-0 text-sm font-semibold tabular-nums">
                             {fmt(lineTotal)}
@@ -501,7 +544,7 @@ function QuickSell({
                   );
                 })}
               </ul>
-              <SheetFooter className="border-t border-border">
+              <SheetFooter className="mt-0 shrink-0 border-t border-border">
                 {house ? null : (
                   <div
                     role="group"
@@ -539,20 +582,31 @@ function QuickSell({
                     `${t("business.sellCharge")} ${fmt(total)}`
                   )}
                 </Button>
-                {house ? null : (
+                <div className="flex gap-2">
                   <Button
                     type="button"
                     variant="ghost"
-                    className="h-11"
+                    className="h-11 flex-1 text-destructive"
                     disabled={saving}
-                    onClick={() => {
-                      setReviewOpen(false);
-                      setFullForm(true);
-                    }}
+                    onClick={handleCancel}
                   >
-                    {t("business.sellMoreOptions")}
+                    {t(house ? "common.cancel" : "business.sellCancel")}
                   </Button>
-                )}
+                  {house ? null : (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="h-11 flex-1"
+                      disabled={saving}
+                      onClick={() => {
+                        setReviewOpen(false);
+                        setFullForm(true);
+                      }}
+                    >
+                      {t("business.sellMoreOptions")}
+                    </Button>
+                  )}
+                </div>
               </SheetFooter>
             </>
           )}

@@ -629,7 +629,7 @@
     "sellMoreHint": "Search or scan to see the rest.",
     "sellReviewTitle": "Review sale",
     "sellEmpty": "Tap a product to add it.",
-    "sellMoreOptions": "Credit, card or another price",
+    "sellMoreOptions": "Credit, card, price",
     "sellSaved": "Sale saved: {total}",
     "sellNoPrice": "{name} has no price. Set one in Products.",
     "houseAction": "I took it home",
@@ -639,7 +639,12 @@
     "houseConfirm": "Record for home",
     "houseSaved": "Recorded for home: {count} product(s)",
     "houseUndo": "Undo",
-    "houseUndone": "Done, stock is back to what it was."
+    "houseUndone": "Done, stock is back to what it was.",
+    "sellSeeDetail": "See details",
+    "sellEach": "{price} each",
+    "sellCancel": "Cancel sale",
+    "sellCancelled": "Sale cancelled. Nothing was saved.",
+    "houseCancelled": "Cancelled. Nothing was recorded."
   },
   "common": {
     "save": "Save",
