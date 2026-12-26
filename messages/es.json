@@ -644,7 +644,8 @@
     "sellEach": "{price} cada uno",
     "sellCancel": "Cancelar venta",
     "sellCancelled": "Venta cancelada. No se guardó nada.",
-    "houseCancelled": "Cancelado. No se anotó nada."
+    "houseCancelled": "Cancelado. No se anotó nada.",
+    "sellRemoveOne": "Quitar uno: {name}"
   },
   "common": {
     "save": "Guardar",

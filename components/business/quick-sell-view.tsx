@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ChevronUp, House, ScanBarcode, Search, ShoppingCart, X } from "lucide-react";
+import { ChevronUp, House, Minus, ScanBarcode, Search, ShoppingCart, X } from "lucide-react";
 import { toast as sonner } from "sonner";
 
 import { AddSaleForm } from "@/components/business/add-sale-form";
@@ -52,6 +52,8 @@ type Mode = "sale" | "house";
 const TILES_SHOWN = 30;
 const EMPTY_CART: Cart = new Map();
 const CANCELLED_TOAST = "sell-cancelled";
+/** After the last unit goes, its button does too: a quick extra tap must not add it back. */
+const REMOVED_GUARD_MS = 500;
 
 export function QuickSellView({ initialMode }: { initialMode: Mode }) {
   const { products, isLoading: productsLoading } = useProducts({ fresh: true });
@@ -114,6 +116,7 @@ function QuickSell({
   const [paymentMethod, setPaymentMethod] = React.useState<PaymentMethod>("cash");
   // A second tap can arrive before React disables the button.
   const submitting = React.useRef(false);
+  const lastRemoved = React.useRef({ id: "", at: 0 });
 
   const house = mode === "house";
   const fmt = (v: number) => formatMoneyDisplay(v, { currency, locale: intlLocale });
@@ -154,6 +157,18 @@ function QuickSell({
     setCart(setCartQuantity(cart, product.id, wanted));
     sonner.dismiss(CANCELLED_TOAST);
     return true;
+  }
+
+  function handleTileTap(product: Product, at: number) {
+    const { id, at: removedAt } = lastRemoved.current;
+    if (id === product.id && at - removedAt < REMOVED_GUARD_MS) return;
+    add(product);
+  }
+
+  function removeOne(product: Product, at: number) {
+    const left = (cart.get(product.id) ?? 0) - 1;
+    if (left <= 0) lastRemoved.current = { id: product.id, at };
+    setCart(setCartQuantity(cart, product.id, left));
   }
 
   function handleScan(code: string) {
@@ -384,12 +399,12 @@ function QuickSell({
             const quantity = cart.get(product.id) ?? 0;
             const out = isOutOfStock(product);
             return (
-              <li key={product.id}>
+              <li key={product.id} className="relative">
                 <button
                   type="button"
-                  onClick={() => add(product)}
+                  onClick={(event) => handleTileTap(product, event.timeStamp)}
                   className={cn(
-                    "relative flex h-full min-h-24 w-full touch-manipulation flex-col justify-between rounded-xl border bg-card p-3 text-left transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "flex h-full min-h-24 w-full touch-manipulation flex-col justify-between rounded-xl border bg-card p-3 text-left transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     quantity > 0
                       ? house
                         ? "border-warning ring-1 ring-warning"
@@ -406,13 +421,18 @@ function QuickSell({
                   >
                     {product.name}
                   </span>
-                  <span className="mt-2 flex items-baseline justify-between gap-2">
+                  <span
+                    className={cn(
+                      "mt-2 flex items-baseline justify-between gap-2",
+                      quantity > 0 && "pr-10"
+                    )}
+                  >
                     {house ? null : (
                       <span className="text-base font-semibold tabular-nums">
                         {fmt(Number(product.sale_price))}
                       </span>
                     )}
-                    <span className="text-xs tabular-nums text-muted-foreground">
+                    <span className="truncate text-xs tabular-nums text-muted-foreground">
                       {out
                         ? t("business.outOfStock")
                         : t("business.sellStock", { stock: product.stock })}
@@ -431,6 +451,18 @@ function QuickSell({
                     </span>
                   ) : null}
                 </button>
+                {quantity > 0 ? (
+                  <button
+                    type="button"
+                    aria-label={t("business.sellRemoveOne", { name: product.name })}
+                    onClick={(event) => removeOne(product, event.timeStamp)}
+                    className="group absolute bottom-0 right-0 flex size-12 touch-manipulation items-center justify-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <span className="flex size-8 items-center justify-center rounded-full border border-border bg-muted text-foreground transition-transform group-active:scale-90">
+                      <Minus className="size-4" aria-hidden />
+                    </span>
+                  </button>
+                ) : null}
               </li>
             );
           })}
@@ -450,9 +482,9 @@ function QuickSell({
               onClick={() => setReviewOpen(true)}
               className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <ChevronUp className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+              <ChevronUp className="size-5 shrink-0 text-muted-foreground max-[374px]:hidden" aria-hidden />
               <span className="min-w-0">
-                <span className="block text-sm font-medium">
+                <span className="block truncate text-sm font-medium">
                   {t("business.sellSeeDetail")} ({lines.length})
                 </span>
                 <span className="block truncate text-xs text-muted-foreground">
