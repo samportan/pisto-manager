@@ -3,7 +3,10 @@
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 
+import { useT } from "@/hooks/useTranslations";
+
 export function ThemeToggle() {
+  const { t } = useT();
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
@@ -17,13 +20,13 @@ export function ThemeToggle() {
     <button
       type="button"
       onClick={() => setTheme(isDark ? "light" : "dark")}
-      className="relative z-50 inline-flex min-h-11 min-w-11 touch-manipulation items-center justify-center rounded-full border border-border bg-background text-foreground shadow-sm transition hover:bg-muted active:bg-muted/80"
+      className="inline-flex min-h-11 min-w-11 touch-manipulation items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
       aria-label={
         mounted
           ? isDark
-            ? "Switch to light theme"
-            : "Switch to dark theme"
-          : "Toggle color theme"
+            ? t("settings.themeToLight")
+            : t("settings.themeToDark")
+          : t("settings.appearance")
       }
     >
       {!mounted ? (

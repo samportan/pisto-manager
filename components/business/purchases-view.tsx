@@ -3,341 +3,232 @@
 import * as React from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import Link from "next/link";
-import { useQueryClient } from "@tanstack/react-query";
-import { Eye, Pencil, Plus, Trash2, Truck } from "lucide-react";
 
-import { DataTable } from "@/components/business/data-table";
+import { DataTable, PAGE_SIZE } from "@/components/business/data-table";
+import { DetailTotal, Facts } from "@/components/business/detail";
 import { DocumentLineRead } from "@/components/business/document-lines";
 import { EditPurchaseSheet } from "@/components/business/edit-purchase-sheet";
 import { ExportExcelButton } from "@/components/business/export-excel-button";
 import { ListFilterBar, type FilterChip } from "@/components/business/list-filter-bar";
-import { PageHeader } from "@/components/business/page-header";
+import { ListPage } from "@/components/business/list-page";
+import { PurchasePaymentSheet } from "@/components/business/payment-sheets";
 import { ReceivePurchaseSheet } from "@/components/business/receive-purchase-sheet";
-import { RecordPurchasePaymentSheet } from "@/components/business/record-purchase-payment-sheet";
-import { Badge } from "@/components/ui/badge";
+import { SheetActions, SheetBody, SideSheet } from "@/components/business/sheet-form";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { EmptyState, LoadState } from "@/components/ui/load-state";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useContacts } from "@/hooks/useContacts";
 import { useActiveOrganization } from "@/hooks/useActiveOrganization";
+import { useAppToast } from "@/hooks/useAppToast";
+import { useContacts } from "@/hooks/useContacts";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useLastValue } from "@/hooks/useLastValue";
 import { useProducts } from "@/hooks/useProducts";
 import { usePurchaseItems } from "@/hooks/usePurchaseItems";
 import { usePurchasePayments } from "@/hooks/usePurchasePayments";
 import { useDeletePurchase, usePurchasesPaginated } from "@/hooks/usePurchases";
 import { useT } from "@/hooks/useTranslations";
-import { useAppToast } from "@/hooks/useAppToast";
-import { formatMoneyDisplay } from "@/lib/format-money";
+import { useWhen } from "@/hooks/useWhen";
+import type {
+  PurchasePaymentMethod,
+  PurchasePaymentStatus,
+  PurchaseReceiptStatus,
+  PurchaseWithMeta,
+} from "@/lib/db/purchases";
 import {
   buildPurchasesWorkbookOnDemand,
   downloadWorkbook,
   todayFilename,
 } from "@/lib/export/business-exports";
-import {
-  type PurchasePaymentMethod,
-  type PurchasePaymentStatus,
-  type PurchaseReceiptStatus,
-  type PurchaseWithMeta,
-} from "@/lib/db/purchases";
+import { formatMoneyDisplay } from "@/lib/format-money";
 
-function PurchasePaymentBadge({ method }: { method: PurchasePaymentMethod }) {
-  const { t } = useT();
-  const label =
-    method === "cash"
-      ? t("business.paymentCash")
-      : method === "transfer"
-        ? t("business.paymentTransfer")
-        : t("business.paymentCredit");
-  return (
-    <Badge variant="outline" className="whitespace-nowrap text-[0.65rem]">
-      {label}
-    </Badge>
-  );
+const METHOD_LABEL: Record<PurchasePaymentMethod, string> = {
+  cash: "business.paymentCash",
+  transfer: "business.paymentTransfer",
+  credit: "business.paymentCredit",
+};
+
+const PAYMENT_LABEL: Record<PurchasePaymentStatus, string> = {
+  unpaid: "business.paymentStatusUnpaid",
+  partial: "business.paymentStatusPartial",
+  paid: "business.paymentStatusPaid",
+  credit: "business.paymentStatusPurchaseCredit",
+};
+
+const RECEIPT_LABEL: Record<PurchaseReceiptStatus, string> = {
+  pending: "business.receiptStatusPending",
+  received: "business.receiptStatusReceived",
+  cancelled: "business.receiptStatusCancelled",
+};
+
+/** Money only counts as owed once the goods arrived. */
+function owed(p: PurchaseWithMeta): number {
+  return p.receipt_status === "received" ? Number(p.balance_due) : 0;
 }
 
-function PurchasePaymentStatusBadge({ status }: { status: PurchasePaymentStatus }) {
-  const { t } = useT();
-  const label =
-    status === "paid"
-      ? t("business.paymentStatusPaid")
-      : status === "partial"
-        ? t("business.paymentStatusPartial")
-        : status === "credit"
-          ? t("business.paymentStatusCredit")
-          : t("business.paymentStatusUnpaid");
-  const variant =
-    status === "paid" ? "secondary" : status === "partial" ? "outline" : "accent";
-  return (
-    <Badge variant={variant} className="whitespace-nowrap text-[0.65rem]">
-      {label}
-    </Badge>
-  );
-}
-
-function ReceiptStatusBadge({ status }: { status: PurchaseReceiptStatus }) {
-  const { t } = useT();
-  const label =
-    status === "pending"
-      ? t("business.receiptStatusPending")
-      : status === "received"
-        ? t("business.receiptStatusReceived")
-        : t("business.receiptStatusCancelled");
-  const variant =
-    status === "pending" ? "outline" : status === "received" ? "secondary" : "accent";
-  return (
-    <Badge variant={variant} className="whitespace-nowrap text-[0.65rem]">
-      {label}
-    </Badge>
-  );
-}
-
-function PurchaseDetailBody({
+function PurchaseDetail({
   purchase,
+  supplierName,
   onEdit,
   onReceive,
-  onRecordPayment,
+  onPay,
+  onRemove,
 }: {
   purchase: PurchaseWithMeta;
+  supplierName: string;
   onEdit: () => void;
   onReceive: () => void;
-  onRecordPayment: () => void;
+  onPay: () => void;
+  onRemove: () => void;
 }) {
   const { t, intlLocale, currency } = useT();
   const fmt = (v: number) => formatMoneyDisplay(v, { currency, locale: intlLocale });
-  const { contacts } = useContacts();
-  const { data: lines, isLoading } = usePurchaseItems(purchase.id);
-  const { payments, isLoading: paymentsLoading } = usePurchasePayments(purchase.id);
-
-  const supplierName = React.useMemo(() => {
-    if (!purchase.supplier_id) return t("business.noSupplier");
-    return contacts.find((c) => c.id === purchase.supplier_id)?.name ?? t("common.empty");
-  }, [contacts, purchase.supplier_id, t]);
-
-  const showQtyMismatch = lines?.some(
-    (row) =>
-      row.quantity_received != null &&
-      Number(row.quantity_ordered) !== Number(row.quantity_received)
-  );
+  const when = useWhen();
+  const items = usePurchaseItems(purchase.id);
+  const { payments } = usePurchasePayments(purchase.id);
+  const pending = purchase.receipt_status === "pending";
+  const due = owed(purchase);
+  const fees = Number(purchase.fees_amount);
 
   return (
-    <div className="space-y-4 px-4 pb-6">
-      <dl className="grid gap-2 text-sm sm:grid-cols-2">
-        <div>
-          <dt className="text-xs text-muted-foreground">{t("business.supplier")}</dt>
-          <dd className="font-medium">{supplierName}</dd>
-        </div>
-        <div>
-          <dt className="text-xs text-muted-foreground">{t("business.date")}</dt>
-          <dd className="tabular-nums">
-            {new Date(purchase.date).toLocaleString(intlLocale, {
-              dateStyle: "medium",
-              timeStyle: "short",
-            })}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs text-muted-foreground">{t("business.receiptStatus")}</dt>
-          <dd>
-            <ReceiptStatusBadge status={purchase.receipt_status} />
-          </dd>
-        </div>
-        {purchase.expected_at ? (
-          <div>
-            <dt className="text-xs text-muted-foreground">{t("business.expectedDelivery")}</dt>
-            <dd className="tabular-nums">
-              {new Date(purchase.expected_at).toLocaleString(intlLocale, {
-                dateStyle: "medium",
-                timeStyle: "short",
-              })}
-            </dd>
-          </div>
-        ) : null}
-        {purchase.received_at ? (
-          <div>
-            <dt className="text-xs text-muted-foreground">{t("business.receivedDate")}</dt>
-            <dd className="tabular-nums">
-              {new Date(purchase.received_at).toLocaleString(intlLocale, {
-                dateStyle: "medium",
-                timeStyle: "short",
-              })}
-            </dd>
-          </div>
-        ) : null}
-        {purchase.receipt_status === "received" ? (
-          <>
-            <div>
-              <dt className="text-xs text-muted-foreground">{t("business.supplierPaymentMethod")}</dt>
-              <dd>
-                <PurchasePaymentBadge method={purchase.payment_method} />
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs text-muted-foreground">{t("business.paymentStatus")}</dt>
-              <dd>
-                <PurchasePaymentStatusBadge status={purchase.payment_status} />
-              </dd>
-            </div>
-          </>
-        ) : null}
-        <div>
-          <dt className="text-xs text-muted-foreground">{t("business.subtotal")}</dt>
-          <dd className="tabular-nums">{fmt(Number(purchase.subtotal))}</dd>
-        </div>
-        {Number(purchase.fees_amount) !== 0 ? (
-          <div>
-            <dt className="text-xs text-muted-foreground">{t("business.feesAmount")}</dt>
-            <dd className="tabular-nums">
-              {fmt(Number(purchase.fees_amount))}
-              {purchase.fees_notes ? (
-                <span className="mt-0.5 block text-xs text-muted-foreground">
-                  {purchase.fees_notes}
-                </span>
-              ) : null}
-            </dd>
-          </div>
-        ) : null}
-        <div>
-          <dt className="text-xs text-muted-foreground">{t("business.total")}</dt>
-          <dd className="text-lg font-bold tabular-nums">{fmt(Number(purchase.total))}</dd>
-        </div>
-        {purchase.receipt_status === "received" ? (
-          <>
-            <div>
-              <dt className="text-xs text-muted-foreground">{t("business.amountPaid")}</dt>
-              <dd className="tabular-nums font-medium">{fmt(Number(purchase.amount_paid))}</dd>
-            </div>
-            {Number(purchase.balance_due) > 0 ? (
-              <div className="sm:col-span-2">
-                <dt className="text-xs text-muted-foreground">{t("business.balanceDue")}</dt>
-                <dd className="text-lg font-bold tabular-nums text-amber-600 dark:text-amber-400">
-                  {fmt(Number(purchase.balance_due))}
-                </dd>
-              </div>
-            ) : null}
-          </>
-        ) : null}
-        {purchase.notes ? (
-          <div className="sm:col-span-2">
-            <dt className="text-xs text-muted-foreground">{t("business.notes")}</dt>
-            <dd className="text-muted-foreground">{purchase.notes}</dd>
-          </div>
-        ) : null}
-      </dl>
+    <>
+      <SheetBody>
+        <DetailTotal
+          amount={fmt(Number(purchase.total))}
+          status={
+            purchase.receipt_status !== "received"
+              ? t(RECEIPT_LABEL[purchase.receipt_status])
+              : due > 0
+                ? t("business.youOwe", { amount: fmt(due) })
+                : t("business.paidInFull")
+          }
+        >
+          {supplierName} · {when(purchase.date)}
+        </DetailTotal>
 
-      <div className="flex flex-wrap gap-2">
-        {purchase.receipt_status === "pending" ? (
-          <Button type="button" size="sm" onClick={onReceive}>
+        <section>
+          <h3 className="font-medium">{t("business.purchaseItemsTitle")}</h3>
+          <LoadState
+            loading={items.isLoading}
+            error={items.data ? null : items.error}
+            onRetry={() => void items.refetch()}
+            skeleton={
+              <div className="space-y-3 pt-3">
+                <Skeleton className="h-10" />
+                <Skeleton index={1} className="h-10" />
+              </div>
+            }
+          >
+            <ul className="divide-y divide-border">
+              {(items.data ?? []).map((row) => {
+                const ordered = Number(row.quantity_ordered);
+                const got = Number(row.quantity_received ?? row.quantity_ordered);
+                const cost = fmt(Number(row.unit_cost));
+                return (
+                  <DocumentLineRead
+                    key={row.id}
+                    name={row.products?.name ?? t("business.removedProduct")}
+                    detail={
+                      !pending && ordered !== got
+                        ? t("business.gotOfOrdered", { got, ordered, cost })
+                        : `${pending ? ordered : got} × ${cost}`
+                    }
+                    total={fmt(Number(row.line_total))}
+                  />
+                );
+              })}
+            </ul>
+          </LoadState>
+        </section>
+
+        <Facts
+          items={[
+            fees !== 0 && [
+              t("business.feesAmount"),
+              purchase.fees_notes ? `${fmt(fees)} · ${purchase.fees_notes}` : fmt(fees),
+            ],
+            !!purchase.expected_at &&
+              pending && [
+                t("business.expectedDelivery"),
+                when(purchase.expected_at, { time: false }),
+              ],
+            !!purchase.received_at && [t("business.receivedDate"), when(purchase.received_at)],
+            purchase.receipt_status === "received" && [
+              t("business.paidWith"),
+              t(METHOD_LABEL[purchase.payment_method]),
+            ],
+            due > 0 && [t("business.amountPaid"), fmt(Number(purchase.amount_paid))],
+            !!purchase.notes && [t("business.notes"), purchase.notes],
+          ]}
+        />
+
+        {payments.length > 0 ? (
+          <section>
+            <h3 className="font-medium">{t("business.supplierPaymentHistory")}</h3>
+            <ul className="divide-y divide-border">
+              {payments.map((p) => (
+                <li key={p.id} className="flex items-baseline justify-between gap-4 py-3 text-sm">
+                  <div>
+                    <p>{when(p.date)}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {t(METHOD_LABEL[p.payment_method])}
+                    </p>
+                  </div>
+                  <p className="text-base font-medium tabular-nums">{fmt(Number(p.amount))}</p>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        <Button
+          type="button"
+          variant="ghost"
+          className="-ml-4 text-destructive hover:text-destructive"
+          onClick={onRemove}
+        >
+          {t("business.removePurchase")}
+        </Button>
+      </SheetBody>
+      <SheetActions>
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          className={pending || due > 0 ? undefined : "flex-1"}
+          onClick={onEdit}
+        >
+          {t("business.editPurchaseShort")}
+        </Button>
+        {pending ? (
+          <Button type="button" size="lg" className="flex-1" onClick={onReceive}>
             {t("business.receivePurchase")}
           </Button>
-        ) : null}
-        <Button type="button" size="sm" variant="outline" onClick={onEdit}>
-          {t("business.editPurchase")}
-        </Button>
-        {purchase.receipt_status === "received" && purchase.payment_status !== "paid" ? (
-          <Button type="button" size="sm" onClick={onRecordPayment}>
-            {t("business.recordSupplierPayment")}
+        ) : due > 0 ? (
+          <Button type="button" size="lg" className="flex-1" onClick={onPay}>
+            {t("business.payNow")}
           </Button>
         ) : null}
-      </div>
-
-      {paymentsLoading ? (
-        <Skeleton className="h-16 w-full" />
-      ) : payments.length > 0 ? (
-        <div className="space-y-2">
-          <h3 className="text-sm font-semibold">{t("business.paymentHistory")}</h3>
-          <div className="overflow-x-auto rounded-xl border border-border">
-            <Table>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead>{t("business.date")}</TableHead>
-                  <TableHead>{t("business.supplierPaymentMethod")}</TableHead>
-                  <TableHead className="text-right">{t("business.paymentAmount")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {payments.map((p) => (
-                  <TableRow key={p.id}>
-                    <TableCell className="tabular-nums text-sm">
-                      {new Date(p.date).toLocaleString(intlLocale, {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                      })}
-                    </TableCell>
-                    <TableCell>
-                      <PurchasePaymentBadge method={p.payment_method} />
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums font-medium">
-                      {fmt(Number(p.amount))}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        </div>
-      ) : null}
-
-      {isLoading ? (
-        <div className="space-y-2">
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-full" />
-        </div>
-      ) : !lines?.length ? (
-        <p className="text-sm text-muted-foreground">{t("business.noLines")}</p>
-      ) : (
-        <ul className="divide-y divide-border">
-          {lines.map((row) => {
-            const qty =
-              purchase.receipt_status === "pending"
-                ? row.quantity_ordered
-                : (row.quantity_received ?? row.quantity_ordered);
-            const detail = showQtyMismatch
-              ? `${t("business.qtyOrdered")} ${row.quantity_ordered} · ${t("business.qtyReceived")} ${row.quantity_received ?? "—"} · ${fmt(Number(row.unit_cost))}`
-              : `${qty} × ${fmt(Number(row.unit_cost))}`;
-            return (
-              <DocumentLineRead
-                key={row.id}
-                name={row.products?.name ?? row.product_id}
-                detail={detail}
-                total={fmt(Number(row.line_total))}
-              />
-            );
-          })}
-        </ul>
-      )}
-    </div>
+      </SheetActions>
+    </>
   );
 }
 
 export function PurchasesView() {
   const { t, intlLocale, currency } = useT();
   const toast = useAppToast();
-  const fmt = (v: number) => formatMoneyDisplay(v, { currency, locale: intlLocale });
-  const queryClient = useQueryClient();
+  const when = useWhen();
   const { deletePurchase, isDeleting } = useDeletePurchase();
   const { contacts } = useContacts();
   const { products } = useProducts();
   const { activeOrgId } = useActiveOrganization();
-
+  const fmt = React.useCallback(
+    (v: number) => formatMoneyDisplay(v, { currency, locale: intlLocale }),
+    [currency, intlLocale]
+  );
   const suppliers = contacts.filter((c) => c.type === "supplier" || c.type === "both");
 
   const [pageIndex, setPageIndex] = React.useState(0);
-  const [pageSize, setPageSize] = React.useState(10);
   const [search, setSearch] = React.useState("");
   const debouncedSearch = useDebouncedValue(search, 250);
   const [dateFrom, setDateFrom] = React.useState("");
@@ -345,12 +236,14 @@ export function PurchasesView() {
   const [receiptFilter, setReceiptFilter] = React.useState<PurchaseReceiptStatus | "all">("all");
   const [paymentFilter, setPaymentFilter] = React.useState<PurchasePaymentMethod | "all">("all");
   const [statusFilter, setStatusFilter] = React.useState<PurchasePaymentStatus | "all">("all");
-  const [deleteId, setDeleteId] = React.useState<string | null>(null);
-  const [detailPurchase, setDetailPurchase] = React.useState<PurchaseWithMeta | null>(null);
-  const [editPurchase, setEditPurchase] = React.useState<PurchaseWithMeta | null>(null);
-  const [receivePurchase, setReceivePurchase] = React.useState<PurchaseWithMeta | null>(null);
-  const [paymentPurchase, setPaymentPurchase] = React.useState<PurchaseWithMeta | null>(null);
+  const [detail, setDetail] = React.useState<PurchaseWithMeta | null>(null);
+  const [editing, setEditing] = React.useState<PurchaseWithMeta | null>(null);
+  const [receiving, setReceiving] = React.useState<PurchaseWithMeta | null>(null);
+  const [paying, setPaying] = React.useState<PurchaseWithMeta | null>(null);
+  const [removing, setRemoving] = React.useState<PurchaseWithMeta | null>(null);
   const [exporting, setExporting] = React.useState(false);
+  const shownDetail = useLastValue(detail);
+  const shownRemoving = useLastValue(removing);
 
   const filters = React.useMemo(
     () => ({
@@ -363,107 +256,82 @@ export function PurchasesView() {
     }),
     [debouncedSearch, dateFrom, dateTo, receiptFilter, paymentFilter, statusFilter]
   );
-
-  const { result, isLoading, isPageLoading, isRefreshing } = usePurchasesPaginated(
+  const { result, isLoading, isPageLoading, error, refetch } = usePurchasesPaginated(
     pageIndex + 1,
-    pageSize,
+    PAGE_SIZE,
     filters
   );
-  const pageData = isPageLoading ? [] : (result?.data ?? []);
-  const totalRows = result?.total ?? 0;
-  const pageCount = Math.max(1, Math.ceil(totalRows / pageSize));
+  const data = React.useMemo(() => result?.data ?? [], [result]);
 
-  const contactName = React.useMemo(() => {
-    const m = new Map<string, string>();
-    for (const c of contacts) m.set(c.id, c.name);
-    return m;
-  }, [contacts]);
+  const supplierOf = React.useMemo(() => {
+    const names = new Map(contacts.map((c) => [c.id, c.name]));
+    return (id: string | null) =>
+      id ? (names.get(id) ?? t("business.supplier")) : t("business.noSupplier");
+  }, [contacts, t]);
 
-  const receiptLabel = (status: PurchaseReceiptStatus | "all") => {
-    if (status === "all") return t("business.receiptStatusAll");
-    if (status === "pending") return t("business.receiptStatusPending");
-    if (status === "received") return t("business.receiptStatusReceived");
-    return t("business.receiptStatusCancelled");
-  };
+  const statusOf = React.useCallback(
+    (p: PurchaseWithMeta) =>
+      p.receipt_status !== "received"
+        ? t(RECEIPT_LABEL[p.receipt_status])
+        : owed(p) > 0
+          ? t("business.youOweShort", { amount: fmt(owed(p)) })
+          : null,
+    [fmt, t]
+  );
 
-  const paymentLabel = (method: PurchasePaymentMethod | "all") => {
-    if (method === "all") return t("business.paymentAll");
-    if (method === "cash") return t("business.paymentCash");
-    if (method === "transfer") return t("business.paymentTransfer");
-    return t("business.paymentCredit");
-  };
+  /** Any change in what is asked goes back to the first page. */
+  function narrowed<V>(set: (value: V) => void) {
+    return (value: V) => {
+      set(value);
+      setPageIndex(0);
+    };
+  }
 
-  const statusLabel = (status: PurchasePaymentStatus | "all") => {
-    if (status === "all") return t("business.paymentStatusAll");
-    if (status === "paid") return t("business.paymentStatusPaid");
-    if (status === "partial") return t("business.paymentStatusPartial");
-    if (status === "credit") return t("business.paymentStatusCredit");
-    return t("business.paymentStatusUnpaid");
-  };
+  const chips: FilterChip[] = [];
+  if (dateFrom) {
+    chips.push({
+      id: "from",
+      label: t("business.chipFrom", { date: when(`${dateFrom}T18:00:00Z`, { time: false }) }),
+      onRemove: () => narrowed(setDateFrom)(""),
+    });
+  }
+  if (dateTo) {
+    chips.push({
+      id: "to",
+      label: t("business.chipTo", { date: when(`${dateTo}T18:00:00Z`, { time: false }) }),
+      onRemove: () => narrowed(setDateTo)(""),
+    });
+  }
+  if (receiptFilter !== "all") {
+    chips.push({
+      id: "receipt",
+      label: t(RECEIPT_LABEL[receiptFilter]),
+      onRemove: () => narrowed(setReceiptFilter)("all"),
+    });
+  }
+  if (paymentFilter !== "all") {
+    chips.push({
+      id: "method",
+      label: t(METHOD_LABEL[paymentFilter]),
+      onRemove: () => narrowed(setPaymentFilter)("all"),
+    });
+  }
+  if (statusFilter !== "all") {
+    chips.push({
+      id: "status",
+      label: t(PAYMENT_LABEL[statusFilter]),
+      onRemove: () => narrowed(setStatusFilter)("all"),
+    });
+  }
 
-  const filterChips = React.useMemo<FilterChip[]>(() => {
-    const chips: FilterChip[] = [];
-    if (dateFrom) {
-      chips.push({
-        id: "dateFrom",
-        label: `${t("business.filterDateFrom")}: ${dateFrom}`,
-        onRemove: () => {
-          setDateFrom("");
-          setPageIndex(0);
-        },
-      });
-    }
-    if (dateTo) {
-      chips.push({
-        id: "dateTo",
-        label: `${t("business.filterDateTo")}: ${dateTo}`,
-        onRemove: () => {
-          setDateTo("");
-          setPageIndex(0);
-        },
-      });
-    }
-    if (receiptFilter !== "all") {
-      chips.push({
-        id: "receipt",
-        label: receiptLabel(receiptFilter),
-        onRemove: () => {
-          setReceiptFilter("all");
-          setPageIndex(0);
-        },
-      });
-    }
-    if (paymentFilter !== "all") {
-      chips.push({
-        id: "payment",
-        label: paymentLabel(paymentFilter),
-        onRemove: () => {
-          setPaymentFilter("all");
-          setPageIndex(0);
-        },
-      });
-    }
-    if (statusFilter !== "all") {
-      chips.push({
-        id: "status",
-        label: statusLabel(statusFilter),
-        onRemove: () => {
-          setStatusFilter("all");
-          setPageIndex(0);
-        },
-      });
-    }
-    return chips;
-  }, [dateFrom, dateTo, receiptFilter, paymentFilter, statusFilter, t]);
-
-  const clearFilters = React.useCallback(() => {
+  function clearFilters() {
     setDateFrom("");
     setDateTo("");
     setReceiptFilter("all");
     setPaymentFilter("all");
     setStatusFilter("all");
     setPageIndex(0);
-  }, []);
+  }
 
   const columns = React.useMemo<ColumnDef<PurchaseWithMeta>[]>(
     () => [
@@ -471,50 +339,23 @@ export function PurchasesView() {
         accessorKey: "date",
         header: t("business.date"),
         cell: ({ row }) => (
-          <span className="whitespace-nowrap tabular-nums text-muted-foreground">
-            {new Date(row.original.date).toLocaleString(intlLocale, {
-              dateStyle: "medium",
-              timeStyle: "short",
-            })}
-          </span>
+          <span className="inline-block whitespace-nowrap text-muted-foreground first-letter:uppercase">{when(row.original.date)}</span>
         ),
       },
       {
-        id: "purchase",
-        header: t("business.purchase"),
-        cell: ({ row }) => {
-          const p = row.original;
-          return (
-            <div className="min-w-[12rem] space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-medium">
-                  {p.supplier_id
-                    ? contactName.get(p.supplier_id) ?? t("common.empty")
-                    : t("business.noSupplier")}
-                </span>
-                <ReceiptStatusBadge status={p.receipt_status} />
-                {p.receipt_status === "received" && p.payment_status !== "paid" ? (
-                  <PurchasePaymentStatusBadge status={p.payment_status} />
-                ) : null}
-              </div>
-              {p.receipt_status === "received" && Number(p.balance_due) > 0 ? (
-                <p className="text-xs tabular-nums text-amber-600 dark:text-amber-400">
-                  {t("business.balanceDueShort")}: {fmt(Number(p.balance_due))}
-                </p>
-              ) : null}
-              {p.items_preview ? (
-                <p className="line-clamp-2 text-xs text-muted-foreground">{p.items_preview}</p>
-              ) : null}
-            </div>
-          );
-        },
+        id: "supplier",
+        header: t("business.supplier"),
+        cell: ({ row }) => (
+          <span className="font-medium">{supplierOf(row.original.supplier_id)}</span>
+        ),
       },
       {
-        accessorKey: "line_count",
-        header: t("business.lines"),
-        meta: { numeric: true },
+        id: "items",
+        header: t("business.purchase"),
         cell: ({ row }) => (
-          <span className="tabular-nums text-muted-foreground">{row.original.line_count}</span>
+          <span className="line-clamp-2 max-w-sm text-muted-foreground">
+            {row.original.items_preview}
+          </span>
         ),
       },
       {
@@ -522,284 +363,215 @@ export function PurchasesView() {
         header: t("business.total"),
         meta: { numeric: true },
         cell: ({ row }) => (
-          <span className="font-semibold tabular-nums">{fmt(Number(row.original.total))}</span>
-        ),
-      },
-      {
-        id: "actions",
-        header: "",
-        cell: ({ row }) => (
-          <div className="flex justify-end gap-1">
-            {row.original.receipt_status === "pending" ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("business.receivePurchase")}
-                onClick={() => setReceivePurchase(row.original)}
-              >
-                <Truck className="size-4" />
-              </Button>
+          <>
+            <span className="text-sm font-medium">{fmt(Number(row.original.total))}</span>
+            {statusOf(row.original) ? (
+              <span className="block text-xs text-muted-foreground">{statusOf(row.original)}</span>
             ) : null}
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t("business.editPurchase")}
-              onClick={() => setEditPurchase(row.original)}
-            >
-              <Pencil className="size-4" />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t("business.viewLines")}
-              onClick={() => setDetailPurchase(row.original)}
-            >
-              <Eye className="size-4" />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              className="text-destructive"
-              aria-label={t("business.removePurchaseTitle")}
-              onClick={() => setDeleteId(row.original.id)}
-            >
-              <Trash2 className="size-4" />
-            </Button>
-          </div>
+          </>
         ),
       },
     ],
-    [contactName, fmt, intlLocale, t]
+    [fmt, statusOf, supplierOf, t, when]
   );
 
-  function refreshDetail() {
-    if (activeOrgId) {
-      void queryClient.invalidateQueries({ queryKey: ["purchases", activeOrgId] });
-    }
-  }
+  const narrowing = chips.length > 0 || !!filters.search;
 
   return (
-    <div className="flex-1">
-      <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
-        <PageHeader
-          title={t("business.purchasesTitle")}
-          description={t("business.purchasesSubtitleStock")}
-          actions={
-            <div className="flex flex-wrap gap-2">
-              <ExportExcelButton
-                label={t("business.downloadExcel")}
-                isExporting={exporting}
-                onExport={async () => {
-                  if (!activeOrgId) return;
-                  setExporting(true);
-                  try {
-                    const sheets = await buildPurchasesWorkbookOnDemand(
-                      activeOrgId,
-                      contacts,
-                      {
-                        purchases: t("business.sheetPurchases"),
-                        purchaseLines: t("business.sheetPurchaseLines"),
-                      }
-                    );
-                    downloadWorkbook(sheets, todayFilename("compras"));
-                  } finally {
-                    setExporting(false);
-                  }
-                }}
-              />
-              <Button
-                type="button"
-                size="sm"
-                className="gap-1.5"
-                render={<Link href="/dashboard/business/purchases/new" />}
-              >
-                <Plus className="size-4" aria-hidden />
-                {t("business.newPurchase")}
-              </Button>
-            </div>
-          }
-        />
-
-        <ListFilterBar
-          fields={[
-            {
-              type: "search",
-              value: search,
-              placeholder: t("business.searchPurchases"),
-              onChange: (value) => {
-                setSearch(value);
-                setPageIndex(0);
-              },
-            },
-            {
-              type: "date",
-              id: "purchase-from",
-              label: t("business.filterDateFrom"),
-              value: dateFrom,
-              onChange: (value) => {
-                setDateFrom(value);
-                setPageIndex(0);
-              },
-            },
-            {
-              type: "date",
-              id: "purchase-to",
-              label: t("business.filterDateTo"),
-              value: dateTo,
-              onChange: (value) => {
-                setDateTo(value);
-                setPageIndex(0);
-              },
-            },
-            {
-              type: "select",
-              id: "purchase-receipt-filter",
-              label: t("business.receiptStatus"),
-              value: receiptFilter,
-              onChange: (value) => {
-                setReceiptFilter(value as PurchaseReceiptStatus | "all");
-                setPageIndex(0);
-              },
-              options: [
-                { value: "all", label: t("business.receiptStatusAll") },
-                { value: "pending", label: t("business.receiptStatusPending") },
-                { value: "received", label: t("business.receiptStatusReceived") },
-              ],
-            },
-            {
-              type: "select",
-              id: "purchase-payment-filter",
-              label: t("business.supplierPaymentMethod"),
-              value: paymentFilter,
-              onChange: (value) => {
-                setPaymentFilter(value as PurchasePaymentMethod | "all");
-                setPageIndex(0);
-              },
-              options: [
-                { value: "all", label: t("business.paymentAll") },
-                { value: "cash", label: t("business.paymentCash") },
-                { value: "transfer", label: t("business.paymentTransfer") },
-                { value: "credit", label: t("business.paymentCredit") },
-              ],
-            },
-            {
-              type: "select",
-              id: "purchase-status-filter",
-              label: t("business.paymentStatus"),
-              value: statusFilter,
-              onChange: (value) => {
-                setStatusFilter(value as PurchasePaymentStatus | "all");
-                setPageIndex(0);
-              },
-              options: [
-                { value: "all", label: t("business.paymentStatusAll") },
-                { value: "unpaid", label: t("business.paymentStatusUnpaid") },
-                { value: "partial", label: t("business.paymentStatusPartial") },
-                { value: "paid", label: t("business.paymentStatusPaid") },
-                { value: "credit", label: t("business.paymentStatusCredit") },
-              ],
-            },
-          ]}
-          chips={filterChips}
-          activeFilterCount={filterChips.length}
-          onClear={filterChips.length > 0 ? clearFilters : undefined}
-        />
-
-        <DataTable
-          data={pageData}
-          columns={columns}
-          isLoading={isLoading}
-          isPageLoading={isPageLoading}
-          isRefreshing={isRefreshing}
-          emptyLabel={t("business.noPurchases")}
-          manualPagination
-          pageCount={pageCount}
-          pageIndex={pageIndex}
-          pageSize={pageSize}
-          totalRows={totalRows}
-          onPaginationChange={(idx, size) => {
-            setPageIndex(idx);
-            setPageSize(size);
+    <ListPage
+      title={t("business.purchasesTitle")}
+      primary={{ label: t("business.newPurchase"), href: "/dashboard/business/purchases/new" }}
+      secondary={
+        <ExportExcelButton
+          isExporting={exporting}
+          onExport={async () => {
+            if (!activeOrgId) return;
+            setExporting(true);
+            try {
+              const sheets = await buildPurchasesWorkbookOnDemand(activeOrgId, contacts, {
+                purchases: t("business.sheetPurchases"),
+                purchaseLines: t("business.sheetPurchaseLines"),
+              });
+              downloadWorkbook(sheets, todayFilename("compras"));
+            } finally {
+              setExporting(false);
+            }
           }}
         />
-      </div>
+      }
+    >
+      <ListFilterBar
+        search={{
+          value: search,
+          onChange: narrowed(setSearch),
+          placeholder: t("business.searchPurchases"),
+        }}
+        chips={chips}
+        onClear={clearFilters}
+        fields={[
+          {
+            id: "purchase-from",
+            label: t("business.filterDateFrom"),
+            value: dateFrom,
+            onChange: narrowed(setDateFrom),
+          },
+          {
+            id: "purchase-to",
+            label: t("business.filterDateTo"),
+            value: dateTo,
+            onChange: narrowed(setDateTo),
+          },
+          {
+            id: "purchase-receipt",
+            label: t("business.receiptStatus"),
+            value: receiptFilter,
+            onChange: (v) => narrowed(setReceiptFilter)(v as PurchaseReceiptStatus | "all"),
+            options: [
+              { value: "all", label: t("business.receiptStatusAll") },
+              { value: "pending", label: t("business.receiptStatusPending") },
+              { value: "received", label: t("business.receiptStatusReceived") },
+            ],
+          },
+          {
+            id: "purchase-status",
+            label: t("business.paymentStatus"),
+            value: statusFilter,
+            onChange: (v) => narrowed(setStatusFilter)(v as PurchasePaymentStatus | "all"),
+            options: [
+              { value: "all", label: t("business.paymentStatusAll") },
+              { value: "unpaid", label: t("business.paymentStatusUnpaid") },
+              { value: "partial", label: t("business.paymentStatusPartial") },
+              { value: "credit", label: t("business.paymentStatusPurchaseCredit") },
+              { value: "paid", label: t("business.paymentStatusPaid") },
+            ],
+          },
+          {
+            id: "purchase-method",
+            label: t("business.paidWith"),
+            value: paymentFilter,
+            onChange: (v) => narrowed(setPaymentFilter)(v as PurchasePaymentMethod | "all"),
+            options: [
+              { value: "all", label: t("business.paymentAll") },
+              { value: "cash", label: t("business.paymentCash") },
+              { value: "transfer", label: t("business.paymentTransfer") },
+              { value: "credit", label: t("business.paymentCredit") },
+            ],
+          },
+        ]}
+      />
 
-      <Sheet
-        open={!!detailPurchase}
-        onOpenChange={(o) => !o && setDetailPurchase(null)}
-      >
-        <SheetContent side="right" className="w-full gap-0 overflow-y-auto p-0 md:max-w-lg">
-          <SheetHeader className="border-b border-border px-4 py-4 text-left">
-            <SheetTitle>{t("business.purchaseLinesTitle")}</SheetTitle>
-            <SheetDescription>{t("business.purchaseLinesDescription")}</SheetDescription>
-          </SheetHeader>
-          {detailPurchase ? (
-            <PurchaseDetailBody
-              purchase={detailPurchase}
-              onEdit={() => {
-                setEditPurchase(detailPurchase);
-                setDetailPurchase(null);
-              }}
-              onReceive={() => {
-                setReceivePurchase(detailPurchase);
-                setDetailPurchase(null);
-              }}
-              onRecordPayment={() => {
-                setPaymentPurchase(detailPurchase);
-                setDetailPurchase(null);
-              }}
+      <DataTable
+        data={data}
+        columns={columns}
+        getKey={(p) => p.id}
+        onOpen={setDetail}
+        renderRow={(p) => ({
+          title: supplierOf(p.supplier_id),
+          detail: [when(p.date, { time: false }), p.items_preview].filter(Boolean).join(" · "),
+          value: fmt(Number(p.total)),
+          valueDetail: statusOf(p),
+        })}
+        isLoading={isLoading}
+        isPageLoading={isPageLoading}
+        error={error}
+        onRetry={() => void refetch()}
+        paging={{ pageIndex, total: result?.total ?? 0, onChange: setPageIndex }}
+        empty={
+          narrowing ? (
+            <EmptyState
+              title={t("business.noPurchasesMatch")}
+              body={t("business.tryOtherSearch")}
+              action={
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setSearch("");
+                    clearFilters();
+                  }}
+                >
+                  {t("business.seeAll")}
+                </Button>
+              }
             />
-          ) : null}
-        </SheetContent>
-      </Sheet>
+          ) : (
+            <EmptyState
+              title={t("business.noPurchases")}
+              body={t("business.noPurchasesHint")}
+            />
+          )
+        }
+      />
+
+      <SideSheet
+        open={!!detail}
+        onOpenChange={(o) => !o && setDetail(null)}
+        title={t("business.purchaseDetailTitle")}
+      >
+        {shownDetail ? (
+          <PurchaseDetail
+            purchase={shownDetail}
+            supplierName={supplierOf(shownDetail.supplier_id)}
+            onEdit={() => {
+              setEditing(shownDetail);
+              setDetail(null);
+            }}
+            onReceive={() => {
+              setReceiving(shownDetail);
+              setDetail(null);
+            }}
+            onPay={() => {
+              setPaying(shownDetail);
+              setDetail(null);
+            }}
+            onRemove={() => setRemoving(shownDetail)}
+          />
+        ) : null}
+      </SideSheet>
 
       <EditPurchaseSheet
-        purchase={editPurchase}
+        purchase={editing}
         products={products}
         suppliers={suppliers}
-        open={!!editPurchase}
-        onOpenChange={(o) => !o && setEditPurchase(null)}
-        onSuccess={refreshDetail}
+        open={!!editing}
+        onOpenChange={(o) => !o && setEditing(null)}
       />
-
       <ReceivePurchaseSheet
-        purchase={receivePurchase}
+        purchase={receiving}
         products={products}
-        open={!!receivePurchase}
-        onOpenChange={(o) => !o && setReceivePurchase(null)}
-        onSuccess={refreshDetail}
+        open={!!receiving}
+        onOpenChange={(o) => !o && setReceiving(null)}
       />
-
-      <RecordPurchasePaymentSheet
-        purchase={paymentPurchase}
-        open={!!paymentPurchase}
-        onOpenChange={(o) => !o && setPaymentPurchase(null)}
-        onSuccess={refreshDetail}
-      />
+      <PurchasePaymentSheet purchase={paying} onClose={() => setPaying(null)} />
 
       <ConfirmDialog
-        open={!!deleteId}
+        open={!!removing}
         onOpenChange={(o) => {
-          if (!o && !isDeleting) setDeleteId(null);
+          if (!o && !isDeleting) setRemoving(null);
         }}
-        title={t("business.removePurchaseTitle")}
-        description={t("business.removePurchaseDescription")}
-        confirmLabel={t("business.remove")}
+        title={t("business.removePurchaseTitle", {
+          total: fmt(Number(shownRemoving?.total ?? 0)),
+        })}
+        description={t(
+          shownRemoving?.receipt_status === "received"
+            ? "business.removePurchaseDescription"
+            : "business.removeOrderDescription"
+        )}
+        confirmLabel={t("business.removePurchase")}
+        cancelLabel={t("business.keepSale")}
         pendingLabel={t("common.deleting")}
         variant="destructive"
         isPending={isDeleting}
         onConfirm={async () => {
-          if (deleteId) {
-            await deletePurchase(deleteId);
-            toast.success("toast.purchaseDeleted");
-          }
+          if (!removing) return;
+          await deletePurchase(removing.id);
+          setDetail(null);
+          toast.success("toast.purchaseDeleted");
         }}
-        onError={(err) => toast.errorFrom(err, "delete")}
+        onError={(err) => {
+          setRemoving(null);
+          toast.errorFrom(err, "delete");
+        }}
       />
-    </div>
+    </ListPage>
   );
 }

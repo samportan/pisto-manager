@@ -6,16 +6,16 @@ colors:
   on-navy: "oklch(0.98 0.008 250)"
   ledger-blue: "oklch(0.48 0.11 255)"
   mint: "oklch(0.62 0.12 163)"
-  money-in: "oklch(0.52 0.11 163)"
+  money-in: "oklch(0.5 0.11 163)"
   money-out: "oklch(0.52 0.18 25)"
   house-amber: "oklch(0.62 0.14 75)"
   on-amber: "oklch(0.22 0.04 75)"
-  paper: "oklch(0.975 0.006 250)"
-  sheet: "oklch(0.995 0.003 250)"
+  paper: "oklch(0.973 0.009 95)"
+  sheet: "oklch(0.994 0.004 95)"
   ink: "oklch(0.23 0.045 258)"
-  pencil: "oklch(0.46 0.03 258)"
-  shade: "oklch(0.955 0.008 250)"
-  rule-line: "oklch(0.9 0.01 250)"
+  pencil: "oklch(0.45 0.025 258)"
+  shade: "oklch(0.943 0.013 95)"
+  rule-line: "oklch(0.885 0.015 95)"
 typography:
   headline:
     fontFamily: "Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
@@ -90,7 +90,7 @@ The screen is read at arm's length, in bright light, in a few seconds, by someon
 It is not a SaaS dashboard. No grids of metric cards, no dense tables on a phone, no decorative gradients, no charts where a sentence would do.
 
 **Key Characteristics:**
-- Dark ink on near-white paper, with navy reserved for the main action
+- Dark ink on warm paper, with navy reserved for the main action
 - The most important amount is the largest thing on the screen
 - Big targets in the lower half, within reach of the thumb
 - An instant, calm answer to every tap
@@ -98,25 +98,28 @@ It is not a SaaS dashboard. No grids of metric cards, no dense tables on a phone
 
 ## Colors
 
-Cool paper and navy ink, with green, red and amber kept for meaning. Each token has a dark-theme counterpart in `app/globals.css`, which is the source of truth. Contrast figures below are for the light theme.
+Warm paper and navy ink, with green, red and amber kept for meaning. `app/globals.css` is the source of truth. Contrast figures below are for the light theme.
+
+The dark theme is navy-black ink, not dark brown paper, and that is deliberate: it is the same ink with the lights off. There, `--success` and `--accent` share one lighter green, and body text stays above 6:1.
 
 ### Primary
-- **Ink Navy** (`--primary`): the one main action on a screen, and the selected item. 13.9:1 with its label.
+- **Ink Navy** (`--primary`): the one main action on a screen, and the selected item. 14.1:1 with its label.
 
 ### Secondary
-- **Ledger Blue** (`--secondary`): the chosen option in a pair, such as Efectivo / Transferencia, and focus rings.
+- **Ledger Blue** (`--secondary`): links and focus rings. Never a filled button next to the navy one.
 
 ### Tertiary
 - **Mint** (`--accent`): the logo dot, active-tab mark and charts. At 3.4:1 on a card it is too light for text.
-- **Money In** (`--success`): amounts received, profit, saved messages. 5.1:1 on a card.
-- **Money Out** (`--destructive`): losses, overdue debt, cancel and delete. 6.0:1 on a card.
+- **Money In** (`--success`): amounts received, profit, saved messages. 5.6:1 on a card, 5.2:1 on paper.
+- **Money Out** (`--destructive`): losses, overdue debt, cancel and delete. 5.9:1 on a card.
 - **House Amber** (`--warning`): "Para la casa" and warnings, used as a fill or border with **On Amber** text. At 3.7:1 it is too light for text on paper.
 
 ### Neutral
 - **Paper** (`--background`) behind, **Sheet** (`--card`) for tiles, panels and fields.
-- **Ink** (`--foreground`): all primary text and amounts. 15.7:1.
-- **Pencil** (`--muted-foreground`): secondary text, and the lightest text color allowed. 6.6:1.
+- **Ink** (`--foreground`): all primary text and amounts. 15.6:1.
+- **Pencil** (`--muted-foreground`): secondary text, and the lightest text color allowed. 6.3:1 at worst, on Shade.
 - **Shade** (`--muted`): control tracks and quiet fills.
+- **Pencil Bar** (`--pencil-bar`) and **Ink Fill** (`--ink-fill`): the two tones of a loading line.
 - **Rule Line** (`--border`): separators. At about 1.3:1 it disappears in sunlight.
 
 ### Named Rules
@@ -159,6 +162,73 @@ Design at 390px wide first, then check 320px. Use one column, except product til
 
 **The Thumb Rule.** Touch targets are at least 44×44px, and the main action is 48px tall. Neighbouring targets with opposite effects (add and remove, charge and cancel) must be clearly separated or able to be undone.
 
+## Views
+
+Every screen is one of these six. Pick the template before designing.
+
+| View | For | Order on screen |
+|---|---|---|
+| **Answer** | Resumen, "Cómo van", "Cuánto dejan" | One sentence or amount, actions, short lists, detail |
+| **Quick action** | Vender | Search, things to tap, bar with the total and the action |
+| **List** | Ventas, Productos, Gastos | Title, search and filters, rows, action bar |
+| **Detail** | One sale, one contact | Amount and state, main action, lines, correct or remove |
+| **Form** | Anotar compra | What is needed today, "Más datos (...)" folded, save with the amount |
+| **Pick one** | Elegir producto | Search on top, rows, "create new" at the end |
+
+Shared pieces: `list-page`, `rows`, `answer`, `detail`, `sheet-form`, `document-form-page`, `data-table` (wide screens only). Use them before writing a new one.
+
+Every view also answers five situations:
+
+- **Loading:** a skeleton with the shape of what is coming.
+- **Empty:** what goes here and the button that adds the first one.
+- **No results:** what was searched and a way to clear it.
+- **Offline:** an amber strip under the top bar. What was already loaded stays readable.
+- **One part failed:** that part says so and offers "Volver a cargar". The rest keeps working. Never show $0.00 for an amount that did not load.
+
+## Loading
+
+The coin and the pencil line are the only loading images. A generic spinner is not used.
+
+| Wait | What is shown |
+|---|---|
+| Under 0.2 s | Nothing |
+| From 0.2 s | Skeleton, for at least 0.3 s so it does not blink |
+| Over 4 s | "Está tardando más de lo normal" |
+| Over 12 s | "Volver a cargar" |
+
+- Only lines of text get written with ink. Fields and cards are plain blocks (`<Skeleton still>`).
+- Data already on screen stays while it refreshes; a 3px mint line at the top says so.
+- A button that is saving keeps its color, shows the coin and names the wait: "Cobrando $1.65", "Preparando tu Excel".
+- Use `LoadState` with a skeleton from `components/skeletons.tsx`.
+
+## Error pages
+
+Say what happened, what is safe and one way out, in that order. No codes, no "oops", no blame.
+
+- **Page not found:** back to Vender or Resumen.
+- **A screen broke:** "Volver a intentar". The menu stays usable.
+- **The whole app broke:** `global-error` works without styles, texts or data from the app.
+- **Session closed:** says so and returns to the login.
+
+## Avisos
+
+Every message goes through `useAppToast`. A toast answers something the person just did; problems with a field stay beside the field.
+
+| Kind | Stays | Example |
+|---|---|---|
+| Saved | 4 s | "Venta guardada: $1.65" |
+| With undo | 7 s | "Gasto quitado: $4.50", Deshacer |
+| Attention | 5 s | "Solo quedan 3 de Churritos" |
+| Money problem | Until closed | "Sin conexión. No se guardó." |
+
+- **Offline before saving:** nothing was sent, so say "No se guardó" and keep what was typed.
+- **Cut off while saving:** nobody knows. Say "No sabemos si se guardó", offer "Revisar", and never offer to repeat, because that is how a sale gets charged twice.
+- **Undo or ask?** Removing a product, contact or expense happens at once with undo. Removing a sale or purchase moves stock and debt, so it asks first, and its button names the action.
+
+## Words
+
+Plain Salvadoran Spanish, "tú", as in PRODUCT.md. Buttons are a verb and, with money, the amount. Say "Se acabó", "Te deben", "Quitar", "Corregir". Count correctly: "1 producto", "2 productos". Every text exists in both `messages/es.json` and `messages/en.json`.
+
 ## Elevation & Depth
 
 Flat. Paper, Sheet and a Rule Line create the layers. Shadow is only for things that really float: the selected segment (small) and menus, sheets and toasts (large). Resting cards have none.
@@ -170,16 +240,16 @@ Small, slightly softened corners, like a card or a receipt: 6px for controls, 8p
 ## Components
 
 ### Buttons
-Solid and obvious. The main action is filled Ink Navy, 48px tall, with a verb and, when money moves, the amount: "Cobrar $2.35". Others are outlined or plain at 44px. Cancel is plain red text, never filled. While saving, the button is disabled and says so.
+Solid and obvious. The main action is filled Ink Navy, 48px tall, with a verb and, when money moves, the amount: "Cobrar $2.35". Others are outlined or plain at 44px. Cancel is plain red text, never filled. While saving, it ignores taps, keeps its color and names the wait. In a sheet, the secondary button keeps its size and the main one fills the rest.
 
 ### Product Tiles
-The signature component. The whole tile adds one unit. Name at the top, price and what is left at the bottom. Once picked it gains a colored border, a count at the top right and a minus button at the bottom right with a 48px target. Sold-out tiles fade and say "Agotado".
+The signature component. The whole tile adds one unit. Name at the top, price and what is left at the bottom. Once picked it gains a colored border, a count at the top right and a minus button at the bottom right with a 48px target. Sold-out tiles turn Shade with Pencil text and say "Se acabó"; the text is never made transparent.
 
 ### Cart Bar and Detail Sheet
 The bar shows what is in the sale, Cancelar and the main action in one row. The detail opens from the bottom with quantity steppers, unit price and total. It always has a visible way out.
 
 ### Segmented Choice
-Two or three options side by side, 44px tall. The selected one is raised, or filled when it is a payment method. "Para la casa" turns amber so it cannot be mistaken for a sale.
+Two or three options side by side, 44px tall. The selected one is raised. "Para la casa" turns amber so it cannot be mistaken for a sale.
 
 ### Inputs
 44px tall, 16px text, visible label above. Use the numeric or decimal keypad for amounts. Errors sit by the field and say how to fix it.
@@ -188,10 +258,10 @@ Two or three options side by side, 44px tall. The selected one is raised, or fil
 Five items at the bottom, with "Vender" in the center on navy. Every item has an icon and a word.
 
 ### Feedback
-A short toast above the action bar says what was saved, with the amount. Actions that are easy to trigger by mistake offer "Deshacer" for 6 to 8 seconds. Scanning also answers with a sound.
+A short toast above the action bar says what was saved, with the amount. See Avisos. Scanning also answers with a sound.
 
 ### Motion
-Motion only explains a change. Press feedback is immediate and lasts up to 150ms; sheets take 200ms, easing out. Actions repeated all day (adding a product, changing a quantity, switching tabs) do not animate content. No bounce, no count-up numbers, no staggered entrances. Honor reduced motion.
+Motion only explains a change. Press feedback is immediate and lasts up to 150ms; sheets take 200ms, easing out. Actions repeated all day (adding a product, changing a quantity, switching tabs) do not animate content. No bounce, no count-up numbers, no staggered entrances. The skeleton lines and the coin are the only looping motion, and only while something is really loading. With reduced motion they stay still.
 
 ## Do's and Don'ts
 
@@ -199,7 +269,7 @@ Motion only explains a change. Press feedback is immediate and lasts up to 150ms
 - **Do** put the answer first, as a sentence or one large amount.
 - **Do** keep the main action at the bottom, 48px tall, with its verb and amount.
 - **Do** use `--success` for green text and `--accent` only for marks and charts.
-- **Do** answer every tap at once, and offer undo instead of a confirmation.
+- **Do** answer every tap at once, and offer undo instead of a confirmation, except where stock or debt moves.
 - **Do** write empty states that say what to do next.
 - **Do** test at 390px and 320px, with a long product name, a large amount and the keyboard open.
 

@@ -3,43 +3,34 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { SegmentedControl } from "@/components/ui/segmented";
+import { NativeSelect } from "@/components/ui/select-native";
 import { useT } from "@/hooks/useTranslations";
 import {
   insightsPeriodToMonth,
   isCalendarMonthPeriod,
+  isNamedInsightsPeriod,
   monthToInsightsPeriod,
   type InsightsPeriod,
-  type NamedInsightsPeriod,
 } from "@/lib/analytics/shared";
-import {
-  formatZonedMonthYear,
-  getZonedParts,
-  shiftCalendarMonth,
-} from "@/lib/timezone";
+import { formatZonedMonthYear, getZonedParts, shiftCalendarMonth } from "@/lib/timezone";
 import { cn } from "@/lib/utils";
 
-const DEFAULT_PRESETS: NamedInsightsPeriod[] = [
-  "today",
-  "this_month",
-  "last_month",
-  "last_30_days",
-  "all_time",
-];
+const NAMED = [
+  ["today", "business.periodToday"],
+  ["this_month", "business.periodThisMonth"],
+  ["last_month", "business.periodLastMonth"],
+  ["last_30_days", "business.period30Days"],
+  ["all_time", "business.periodAllTime"],
+] as const;
 
 type PeriodFilterProps = {
   value: InsightsPeriod;
   onChange: (period: InsightsPeriod) => void;
-  presets?: NamedInsightsPeriod[];
   className?: string;
 };
 
-export function PeriodFilter({
-  value,
-  onChange,
-  presets = DEFAULT_PRESETS,
-  className,
-}: PeriodFilterProps) {
+/** One line: the arrows go month by month, the list jumps to any period. */
+export function PeriodFilter({ value, onChange, className }: PeriodFilterProps) {
   const { t, intlLocale } = useT();
   const now = new Date();
   const current = getZonedParts(now);
@@ -47,76 +38,65 @@ export function PeriodFilter({
     year: current.year,
     month: current.month,
   };
-  const atCurrentMonth =
-    viewing.year === current.year && viewing.month === current.month;
-  const monthMode =
-    value === "this_month" ||
-    value === "last_month" ||
-    isCalendarMonthPeriod(value);
+  const atCurrentMonth = viewing.year === current.year && viewing.month === current.month;
 
-  const presetLabels: Record<NamedInsightsPeriod, string> = {
-    today: t("business.periodToday"),
-    this_month: t("business.periodThisMonth"),
-    last_month: t("business.periodLastMonth"),
-    last_30_days: t("business.period30Days"),
-    all_time: t("business.periodAllTime"),
-  };
+  function step(by: number) {
+    const next = shiftCalendarMonth(viewing.year, viewing.month, by);
+    onChange(monthToInsightsPeriod(next.year, next.month, now));
+  }
 
   return (
-    <div
-      className={cn(
-        "flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between",
-        className
-      )}
-    >
-      <SegmentedControl
-        label={t("business.periodThisMonth")}
-        value={
-          presets.includes(value as NamedInsightsPeriod)
-            ? (value as NamedInsightsPeriod)
-            : null
-        }
-        onChange={onChange}
-        options={presets.map((preset) => ({
-          value: preset,
-          label: presetLabels[preset],
-        }))}
-      />
-      <div
-        className={cn(
-          "inline-flex items-center gap-0.5 self-start rounded-lg border bg-card p-0.5",
-          monthMode ? "border-border" : "border-dashed border-border/80"
-        )}
+    <div className={cn("flex max-w-md items-center gap-2", className)}>
+      <Button
+        type="button"
+        variant="outline"
+        size="icon"
+        aria-label={t("common.previousMonth")}
+        onClick={() => step(-1)}
       >
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t("common.previousMonth")}
-          onClick={() => {
-            const next = shiftCalendarMonth(viewing.year, viewing.month, -1);
-            onChange(monthToInsightsPeriod(next.year, next.month, now));
-          }}
-        >
-          <ChevronLeft className="size-4" />
-        </Button>
-        <span className="min-w-[9.5rem] px-1 text-center text-sm font-medium tabular-nums">
-          {formatZonedMonthYear(viewing.year, viewing.month, intlLocale)}
-        </span>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t("common.nextMonth")}
-          disabled={atCurrentMonth}
-          onClick={() => {
-            const next = shiftCalendarMonth(viewing.year, viewing.month, 1);
-            onChange(monthToInsightsPeriod(next.year, next.month, now));
-          }}
-        >
-          <ChevronRight className="size-4" />
-        </Button>
-      </div>
+        <ChevronLeft className="size-5" aria-hidden />
+      </Button>
+      <NativeSelect
+        aria-label={t("business.periodLabel")}
+        value={value}
+        onChange={(e) => onChange(e.target.value as InsightsPeriod)}
+        className="font-medium"
+      >
+        {NAMED.map(([key, label]) => (
+          <option key={key} value={key}>
+            {t(label)}
+          </option>
+        ))}
+        {isCalendarMonthPeriod(value) ? (
+          <option value={value}>
+            {formatZonedMonthYear(viewing.year, viewing.month, intlLocale)}
+          </option>
+        ) : null}
+      </NativeSelect>
+      <Button
+        type="button"
+        variant="outline"
+        size="icon"
+        aria-label={t("common.nextMonth")}
+        disabled={atCurrentMonth}
+        onClick={() => step(1)}
+      >
+        <ChevronRight className="size-5" aria-hidden />
+      </Button>
     </div>
   );
+}
+
+/** "este mes", "en noviembre de 2026": to finish a sentence such as "Ganaste ...". */
+export function usePeriodWords() {
+  const { t, intlLocale } = useT();
+  return (period: InsightsPeriod): string => {
+    if (isNamedInsightsPeriod(period)) return t(`business.when.${period}`);
+    const month = insightsPeriodToMonth(period);
+    return month
+      ? t("business.when.month", {
+          month: formatZonedMonthYear(month.year, month.month, intlLocale),
+        })
+      : "";
+  };
 }

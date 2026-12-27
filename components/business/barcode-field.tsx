@@ -52,7 +52,7 @@ export function BarcodeField({
           type="button"
           variant="outline"
           size="icon"
-          className="size-10 shrink-0"
+          className="shrink-0"
           disabled={disabled}
           aria-label={t("business.scanBarcode")}
           onClick={() => setScannerOpen(true)}
@@ -61,9 +61,9 @@ export function BarcodeField({
         </Button>
       </div>
       {duplicate ? (
-        <p className="text-xs text-destructive">{t("business.barcodeDuplicate")}</p>
+        <p className="text-sm text-destructive" role="alert">{t("business.barcodeDuplicate")}</p>
       ) : (
-        <p className="text-xs text-muted-foreground">{t("business.barcodeHint")}</p>
+        <p className="text-sm text-muted-foreground">{t("business.barcodeHint")}</p>
       )}
       <BarcodeScannerSheet
         open={scannerOpen}

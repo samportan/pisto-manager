@@ -67,7 +67,7 @@
       "money-in": {
         "role": "success",
         "displayName": "Money In",
-        "canonical": "oklch(0.52 0.11 163)",
+        "canonical": "oklch(0.5 0.11 163)",
         "tonalRamp": [
           "oklch(0.15 0.053 163)",
           "oklch(0.26 0.069 163)",
@@ -127,31 +127,31 @@
       "paper": {
         "role": "neutral",
         "displayName": "Paper",
-        "canonical": "oklch(0.975 0.006 250)",
+        "canonical": "oklch(0.973 0.009 95)",
         "tonalRamp": [
-          "oklch(0.15 0.003 250)",
-          "oklch(0.26 0.004 250)",
-          "oklch(0.38 0.005 250)",
-          "oklch(0.49 0.006 250)",
-          "oklch(0.61 0.006 250)",
-          "oklch(0.72 0.005 250)",
-          "oklch(0.84 0.004 250)",
-          "oklch(0.95 0.003 250)"
+          "oklch(0.15 0.003 95)",
+          "oklch(0.26 0.004 95)",
+          "oklch(0.38 0.005 95)",
+          "oklch(0.49 0.006 95)",
+          "oklch(0.61 0.006 95)",
+          "oklch(0.72 0.005 95)",
+          "oklch(0.84 0.004 95)",
+          "oklch(0.95 0.003 95)"
         ]
       },
       "sheet": {
         "role": "neutral",
         "displayName": "Sheet",
-        "canonical": "oklch(0.995 0.003 250)",
+        "canonical": "oklch(0.994 0.004 95)",
         "tonalRamp": [
-          "oklch(0.15 0.001 250)",
-          "oklch(0.26 0.002 250)",
-          "oklch(0.38 0.002 250)",
-          "oklch(0.49 0.003 250)",
-          "oklch(0.61 0.003 250)",
-          "oklch(0.72 0.002 250)",
-          "oklch(0.84 0.002 250)",
-          "oklch(0.95 0.001 250)"
+          "oklch(0.15 0.001 95)",
+          "oklch(0.26 0.002 95)",
+          "oklch(0.38 0.002 95)",
+          "oklch(0.49 0.003 95)",
+          "oklch(0.61 0.003 95)",
+          "oklch(0.72 0.002 95)",
+          "oklch(0.84 0.002 95)",
+          "oklch(0.95 0.001 95)"
         ]
       },
       "ink": {
@@ -172,7 +172,7 @@
       "pencil": {
         "role": "neutral",
         "displayName": "Pencil",
-        "canonical": "oklch(0.46 0.03 258)",
+        "canonical": "oklch(0.45 0.025 258)",
         "tonalRamp": [
           "oklch(0.15 0.014 258)",
           "oklch(0.26 0.019 258)",
@@ -187,31 +187,31 @@
       "shade": {
         "role": "neutral",
         "displayName": "Shade",
-        "canonical": "oklch(0.955 0.008 250)",
+        "canonical": "oklch(0.943 0.013 95)",
         "tonalRamp": [
-          "oklch(0.15 0.004 250)",
-          "oklch(0.26 0.005 250)",
-          "oklch(0.38 0.006 250)",
-          "oklch(0.49 0.007 250)",
-          "oklch(0.61 0.007 250)",
-          "oklch(0.72 0.006 250)",
-          "oklch(0.84 0.005 250)",
-          "oklch(0.95 0.004 250)"
+          "oklch(0.15 0.004 95)",
+          "oklch(0.26 0.005 95)",
+          "oklch(0.38 0.006 95)",
+          "oklch(0.49 0.007 95)",
+          "oklch(0.61 0.007 95)",
+          "oklch(0.72 0.006 95)",
+          "oklch(0.84 0.005 95)",
+          "oklch(0.95 0.004 95)"
         ]
       },
       "rule-line": {
         "role": "neutral",
         "displayName": "Rule Line",
-        "canonical": "oklch(0.9 0.01 250)",
+        "canonical": "oklch(0.885 0.015 95)",
         "tonalRamp": [
-          "oklch(0.15 0.005 250)",
-          "oklch(0.26 0.006 250)",
-          "oklch(0.38 0.008 250)",
-          "oklch(0.49 0.009 250)",
-          "oklch(0.61 0.009 250)",
-          "oklch(0.72 0.008 250)",
-          "oklch(0.84 0.006 250)",
-          "oklch(0.95 0.005 250)"
+          "oklch(0.15 0.005 95)",
+          "oklch(0.26 0.006 95)",
+          "oklch(0.38 0.008 95)",
+          "oklch(0.49 0.009 95)",
+          "oklch(0.61 0.009 95)",
+          "oklch(0.72 0.008 95)",
+          "oklch(0.84 0.006 95)",
+          "oklch(0.95 0.005 95)"
         ]
       }
     },
@@ -326,7 +326,7 @@
     "northStar": "The Counter Notebook",
     "overview": "Pisto should feel like the notebook that already sits beside the cash box: plain paper, dark ink, one thing per line, the total easy to find. It is better than the notebook because it adds up by itself and never gets lost.\n\nThe screen is read at arm's length, in bright light, in a few seconds, by someone holding change in the other hand. Contrast and size do the work that decoration does elsewhere. Color is scarce, so when it appears it means something: money in, money out, or attention.\n\nIt is not a SaaS dashboard. No grids of metric cards, no dense tables on a phone, no decorative gradients, no charts where a sentence would do.",
     "keyCharacteristics": [
-      "Dark ink on near-white paper, with navy reserved for the main action",
+      "Dark ink on warm paper, with navy reserved for the main action",
       "The most important amount is the largest thing on the screen",
       "Big targets in the lower half, within reach of the thumb",
       "An instant, calm answer to every tap",

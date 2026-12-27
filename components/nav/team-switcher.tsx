@@ -31,21 +31,23 @@ export function TeamSwitcher() {
         <Button
           type="button"
           variant="ghost"
-          className="h-auto w-full justify-between border border-sidebar-border bg-transparent px-2 py-2 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
+          className="h-auto min-h-11 w-full justify-between border border-sidebar-border bg-transparent px-2 py-2 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
+          aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
         >
           <span className="truncate text-left text-sm font-semibold">
             {activeOrg.kind === "business" ? activeOrg.name : t("nav.noBusiness")}
           </span>
-          <ChevronDown className="size-4 opacity-70" />
+          <ChevronDown className="size-4 shrink-0" aria-hidden />
         </Button>
         {open ? (
-          <div className="absolute z-50 mt-2 w-full rounded-md border border-border bg-popover p-1 shadow-lg">
+          <div className="absolute z-50 mt-2 w-full rounded-md border border-border bg-popover p-1 shadow-md">
             {organizations.map((org) => (
               <button
+                type="button"
                 key={org.id}
                 className={cn(
-                  "w-full rounded-sm px-2 py-1.5 text-left text-sm hover:bg-muted",
+                  "min-h-11 w-full rounded-sm px-2 text-left text-sm hover:bg-muted md:min-h-9",
                   activeOrg.kind === "business" && activeOrg.id === org.id && "bg-muted"
                 )}
                 onClick={() => {
@@ -59,7 +61,8 @@ export function TeamSwitcher() {
             ))}
             <div className="my-1 border-t border-border" />
             <button
-              className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-muted"
+              type="button"
+              className="flex min-h-11 w-full items-center gap-2 rounded-sm px-2 md:min-h-9 text-left text-sm hover:bg-muted"
               onClick={() => {
                 setOpen(false);
                 setCreateOpen(true);

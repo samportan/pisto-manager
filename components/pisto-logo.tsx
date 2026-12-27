@@ -6,6 +6,8 @@ type PistoLogoProps = {
   className?: string;
   labelClassName?: string;
   tone?: "default" | "inverse" | "panel";
+  /** "writing" draws the P once; "written" keeps it still. In both the coin pulses. */
+  drawing?: "writing" | "written";
 };
 
 export function PistoLogo({
@@ -14,9 +16,18 @@ export function PistoLogo({
   className,
   labelClassName,
   tone = "default",
+  drawing,
 }: PistoLogoProps) {
   const onInverse = tone === "inverse";
   const onPanel = tone === "panel";
+  const letter = cn(
+    drawing === "writing" && "logo-pen",
+    onPanel
+      ? "stroke-[oklch(0.24_0.05_258)]"
+      : onInverse
+        ? "stroke-primary"
+        : "stroke-primary-foreground"
+  );
   return (
     <span className={cn("inline-flex items-center gap-2", className)}>
       <svg
@@ -35,7 +46,7 @@ export function PistoLogo({
           rx="7"
           className={
             onPanel
-              ? "fill-[oklch(0.96_0.01_250)]"
+              ? "fill-[oklch(0.972_0.01_85)]"
               : onInverse
                 ? "fill-primary-foreground"
                 : "fill-primary"
@@ -43,30 +54,18 @@ export function PistoLogo({
         />
         <path
           d="M11 9v14"
-          className={
-            onPanel
-              ? "stroke-[oklch(0.24_0.05_258)]"
-              : onInverse
-                ? "stroke-primary"
-                : "stroke-primary-foreground"
-          }
+          className={letter}
           strokeWidth="3.2"
           strokeLinecap="round"
         />
         <path
           d="M11 9h5.2c3.3 0 5.3 2 5.3 5.1c0 3.1-2 5.1-5.3 5.1H11"
-          className={
-            onPanel
-              ? "stroke-[oklch(0.24_0.05_258)]"
-              : onInverse
-                ? "stroke-primary"
-                : "stroke-primary-foreground"
-          }
+          className={letter}
           strokeWidth="3.2"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        <circle cx="24" cy="24" r="3.2" className="fill-accent" />
+        <circle cx="24" cy="24" r="3.2" className={cn("fill-accent", drawing && "logo-dot")} />
       </svg>
       {showLabel ? (
         <span

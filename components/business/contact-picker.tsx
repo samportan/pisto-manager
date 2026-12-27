@@ -224,7 +224,7 @@ export function ContactPicker({
         disabled={disabled}
         onClick={() => (open ? closePanel() : openPanel())}
         className={cn(
-          "relative flex w-full min-w-0 items-center justify-between rounded-lg border border-border bg-card/50 py-2 pr-9 pl-3 text-left text-sm outline-none transition-colors focus-visible:border-secondary focus-visible:ring-3 focus-visible:ring-secondary/30 disabled:opacity-50",
+          "relative flex w-full min-w-0 items-center justify-between rounded-lg border border-border bg-card py-2 pr-9 pl-3 text-left text-base md:text-sm outline-none transition-colors focus-visible:border-secondary focus-visible:ring-3 focus-visible:ring-secondary/30 disabled:opacity-50",
           className
         )}
       >

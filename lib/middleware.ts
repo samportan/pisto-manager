@@ -45,6 +45,8 @@ export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
     request,
   })
+  // Read before Supabase clears it: tells an ended session from a first visit.
+  const hadSession = request.cookies.getAll().some((c) => /^sb-.*-auth-token/.test(c.name))
 
   // With Fluid compute, don't put this client in a global environment
   // variable. Always create a new one on each request.
@@ -90,6 +92,7 @@ export async function updateSession(request: NextRequest) {
     const url = request.nextUrl.clone()
     url.pathname = "/login"
     url.searchParams.set("next", pathname)
+    if (hadSession) url.searchParams.set("closed", "1")
     return NextResponse.redirect(url)
   }
 

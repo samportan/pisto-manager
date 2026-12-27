@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createContact,
   deleteContact,
+  restoreContact,
   getContactsByOrgId,
   updateContact,
   type ListContactsOptions,
@@ -55,13 +56,21 @@ export function useContacts(opts?: ListContactsOptions) {
     onSuccess: () => invalidate(),
   });
 
+  const restoreMutation = useMutation({
+    mutationFn: (id: string) => restoreContact(id),
+    onSuccess: () => invalidate(),
+  });
+
   return {
     contacts: query.data ?? [],
     isLoading: query.isPending && !query.data,
     isFetching: query.isFetching,
+    error: query.data ? null : query.error,
+    refetch: query.refetch,
     createContact: createMutation.mutateAsync,
     updateContact: updateMutation.mutateAsync,
     deleteContact: deleteMutation.mutateAsync,
+    restoreContact: restoreMutation.mutateAsync,
     isCreating: createMutation.isPending,
     isUpdating: updateMutation.isPending,
     isDeleting: deleteMutation.isPending,

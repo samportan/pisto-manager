@@ -3,6 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 
+import { businessAnalyticsKeys } from "@/hooks/useBusinessAnalytics";
 import { contactKeys } from "@/hooks/useContacts";
 import { expenseKeys } from "@/hooks/useExpenses";
 import { productKeys } from "@/hooks/useProducts";
@@ -10,6 +11,7 @@ import { purchasesKeys } from "@/hooks/usePurchases";
 import { salesKeys } from "@/hooks/useSales";
 import { useActiveOrganization } from "@/hooks/useActiveOrganization";
 import { useAuthUserId } from "@/hooks/useAuthUserId";
+import { fetchBusinessOverview } from "@/lib/db/analytics";
 import { getContactsByOrgId } from "@/lib/db/contacts";
 import { getExpensesByOrgId } from "@/lib/db/expenses";
 import { listPurchasesPaginated } from "@/lib/db/purchases";
@@ -26,7 +28,15 @@ export function usePrefetchBusinessRoute() {
     (href: string) => {
       if (!sessionReady || !userId || !orgId) return;
 
-      if (href === "/dashboard/business/products") {
+      if (href === "/dashboard/business") {
+        void queryClient.prefetchQuery({
+          queryKey: businessAnalyticsKeys.overview(orgId, "this_month"),
+          queryFn: () => fetchBusinessOverview(orgId, "this_month"),
+        });
+        return;
+      }
+
+      if (href === "/dashboard/business/products" || href === "/dashboard/business/sell") {
         void queryClient.prefetchQuery({
           queryKey: productKeys.all(orgId),
           queryFn: () => getProductsByOrgId(orgId),

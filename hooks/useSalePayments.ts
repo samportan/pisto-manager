@@ -36,6 +36,8 @@ export function useSalePayments(saleId: string | null) {
   return {
     payments: query.data ?? [],
     isLoading: query.isPending && !query.data,
+    error: query.data ? null : query.error,
+    refetch: query.refetch,
   };
 }
 
@@ -54,6 +56,8 @@ export function useOrgSalePayments(dateFrom?: string, dateTo?: string) {
   return {
     payments: query.data ?? [],
     isLoading: query.isPending && !query.data,
+    error: query.data ? null : query.error,
+    refetch: query.refetch,
   };
 }
 

@@ -1,21 +1,19 @@
 "use client";
 
 import * as React from "react";
-import type { ColumnDef } from "@tanstack/react-table";
-import { Download } from "lucide-react";
 
-import { PeriodFilter } from "@/components/analytics/period-filter";
+import { PeriodFilter, usePeriodWords } from "@/components/analytics/period-filter";
+import { Answer } from "@/components/business/answer";
+import { HorizontalBarChart } from "@/components/business/business-overview-charts";
 import { ExportExcelButton } from "@/components/business/export-excel-button";
-import { PageHeader } from "@/components/business/page-header";
-import { ProductInsightsBarChart } from "@/components/business/product-insights-charts";
-import { DataTable } from "@/components/business/data-table";
-import { StatCard, StatCardSkeleton } from "@/components/business/stat-card";
-import { Badge } from "@/components/ui/badge";
+import { Row, RowList, Section } from "@/components/business/rows";
+import { AnswerSkeleton } from "@/components/skeletons";
+import { Button } from "@/components/ui/button";
+import { LoadState } from "@/components/ui/load-state";
 import { useActiveOrganization } from "@/hooks/useActiveOrganization";
 import { useProductInsightsAgg } from "@/hooks/useBusinessAnalytics";
 import { useT } from "@/hooks/useTranslations";
 import type { InsightsPeriod } from "@/lib/analytics/shared";
-import type { ProductSalesRank } from "@/lib/analytics/business-products";
 import {
   buildFullBusinessWorkbookOnDemand,
   downloadWorkbook,
@@ -24,79 +22,22 @@ import {
 import { formatMoneyDisplay } from "@/lib/format-money";
 import { stockReasonLabels } from "@/lib/stock";
 
+const ROWS_FIRST = 15;
+
 export function ProductInsightsView() {
   const { t, intlLocale, currency } = useT();
   const fmt = (v: number) => formatMoneyDisplay(v, { currency, locale: intlLocale });
+  const count = (v: number) => new Intl.NumberFormat(intlLocale).format(v);
   const [period, setPeriod] = React.useState<InsightsPeriod>("this_month");
   const [exporting, setExporting] = React.useState(false);
+  const [showAll, setShowAll] = React.useState(false);
+  const when = usePeriodWords()(period);
   const { activeOrgId } = useActiveOrganization();
-  const { data, isLoading } = useProductInsightsAgg(period);
+  const { data, isLoading, error, refetch } = useProductInsightsAgg(period);
 
-  const inventory = data?.inventory;
-  const periodKpis = data?.periodSales;
-  const ranking: ProductSalesRank[] = (data?.ranking ?? []).map((r) => ({
-    productId: r.productId,
-    productName: r.productName,
-    unitsSold: r.unitsSold,
-    revenue: r.revenue,
-    estimatedMargin: r.estimatedMargin,
-    stock: r.stock,
-    lowStock: r.lowStock,
-    outOfStock: r.outOfStock,
-  }));
-  const topRevenue = ranking.slice(0, 5);
-  const topUnits = [...ranking].sort((a, b) => b.unitsSold - a.unitsSold).slice(0, 5);
-  const deadStockCount = data?.deadStockCount ?? 0;
-
-  const columns = React.useMemo<ColumnDef<ProductSalesRank>[]>(
-    () => [
-      {
-        accessorKey: "productName",
-        header: t("business.product"),
-        cell: ({ row }) => <span className="font-medium">{row.original.productName}</span>,
-      },
-      {
-        accessorKey: "unitsSold",
-        header: t("business.unitsSold"),
-        cell: ({ row }) => (
-          <span className="tabular-nums">{row.original.unitsSold}</span>
-        ),
-      },
-      {
-        accessorKey: "revenue",
-        header: t("business.revenue"),
-        cell: ({ row }) => (
-          <span className="tabular-nums">{fmt(row.original.revenue)}</span>
-        ),
-      },
-      {
-        accessorKey: "estimatedMargin",
-        header: t("business.estimatedMargin"),
-        cell: ({ row }) => (
-          <span className="tabular-nums">{fmt(row.original.estimatedMargin)}</span>
-        ),
-      },
-      {
-        accessorKey: "stock",
-        header: t("business.stock"),
-        cell: ({ row }) => (
-          <div className="flex items-center gap-2">
-            <span className="tabular-nums">{row.original.stock}</span>
-            {row.original.outOfStock ? (
-              <Badge variant="destructive" className="text-[0.65rem]">
-                {t("business.outOfStock")}
-              </Badge>
-            ) : row.original.lowStock ? (
-              <Badge variant="destructive" className="text-[0.65rem]">
-                {t("business.low")}
-              </Badge>
-            ) : null}
-          </div>
-        ),
-      },
-    ],
-    [fmt, t]
-  );
+  const ranking = data?.ranking ?? [];
+  const topUnits = [...ranking].sort((a, b) => b.unitsSold - a.unitsSold).slice(0, 6);
+  const rows = showAll ? ranking : ranking.slice(0, ROWS_FIRST);
 
   const handleExportAll = async () => {
     if (!activeOrgId) return;
@@ -131,112 +72,118 @@ export function ProductInsightsView() {
   };
 
   return (
-    <div className="flex-1">
-      <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
-        <PageHeader
-          title={t("business.insightsTitle")}
-          description={`${t("business.insightsSubtitle")} ${t("business.marginDisclaimer")}`}
-          actions={
-            <ExportExcelButton
-              label={t("business.exportAll")}
-              isExporting={exporting}
-              onExport={handleExportAll}
-              icon={Download}
-            />
-          }
-        />
+    <>
+      <PeriodFilter value={period} onChange={setPeriod} className="mb-7" />
+      <LoadState
+        loading={isLoading}
+        error={error}
+        onRetry={() => void refetch()}
+        skeleton={<AnswerSkeleton />}
+      >
+        {data ? (
+          <div className="grid grid-cols-1 gap-9 lg:grid-cols-2 lg:gap-x-10">
+            <div className="space-y-9">
+              <Answer
+                label={t("business.answerProductProfit", { when })}
+                figure={fmt(data.periodSales.estimatedMargin)}
+                negative={data.periodSales.estimatedMargin < 0}
+              >
+                <p>
+                  {t("business.answerProductSold", {
+                    units: count(data.periodSales.unitsSold),
+                    revenue: fmt(data.periodSales.revenue),
+                  })}
+                </p>
+                <p>{t("business.marginDisclaimer")}</p>
+              </Answer>
 
-        <PeriodFilter value={period} onChange={setPeriod} className="mb-6" />
+              <Section title={t("business.inventorySection")}>
+                <RowList>
+                  <Row
+                    title={t("business.inventoryValueCost")}
+                    value={fmt(data.inventory.inventoryValueCost)}
+                  />
+                  <Row
+                    title={t("business.inventoryValueRetail")}
+                    value={fmt(data.inventory.inventoryValueRetail)}
+                  />
+                  <Row
+                    title={t("business.potentialMargin")}
+                    value={fmt(data.inventory.potentialMargin)}
+                  />
+                  <Row
+                    title={t("business.deadStock")}
+                    value={t(
+                      data.deadStockCount === 1
+                        ? "business.productCountOne"
+                        : "business.productCount",
+                      { count: data.deadStockCount }
+                    )}
+                  />
+                </RowList>
+              </Section>
 
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          {t("business.inventorySection")}
-        </h2>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {isLoading || !inventory ? (
-            <>
-              <StatCardSkeleton />
-              <StatCardSkeleton />
-              <StatCardSkeleton />
-            </>
-          ) : (
-            <>
-              <StatCard
-                title={t("business.inventoryValueCost")}
-                value={fmt(inventory.inventoryValueCost)}
-              />
-              <StatCard
-                title={t("business.inventoryValueRetail")}
-                value={fmt(inventory.inventoryValueRetail)}
-              />
-              <StatCard
-                title={t("business.potentialMargin")}
-                value={fmt(inventory.potentialMargin)}
-              />
-            </>
-          )}
-        </div>
-
-        <h2 className="mb-3 mt-6 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          {t("business.salesSection")}
-        </h2>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {isLoading || !periodKpis ? (
-            <>
-              <StatCardSkeleton />
-              <StatCardSkeleton />
-              <StatCardSkeleton />
-              <StatCardSkeleton />
-            </>
-          ) : (
-            <>
-              <StatCard title={t("business.revenue")} value={fmt(periodKpis.revenue)} />
-              <StatCard title={t("business.unitsSold")} value={String(periodKpis.unitsSold)} />
-              <StatCard
-                title={t("business.estimatedMargin")}
-                value={fmt(periodKpis.estimatedMargin)}
-              />
-              <StatCard title={t("business.deadStock")} value={String(deadStockCount)} />
-            </>
-          )}
-        </div>
-
-        <div className="mt-6 grid gap-4 lg:grid-cols-2">
-          <section className="rounded-xl border border-border bg-card p-4">
-            <h3 className="text-sm font-semibold">{t("business.topByRevenue")}</h3>
-            <div className="mt-4">
-              {isLoading ? (
-                <div className="h-[180px] animate-pulse rounded-lg bg-muted/50" />
-              ) : (
-                <ProductInsightsBarChart
-                  data={topRevenue.map((p) => ({ name: p.productName, total: p.revenue }))}
+              <Section title={t("business.topByUnits")}>
+                <HorizontalBarChart
+                  data={topUnits
+                    .filter((p) => p.unitsSold > 0)
+                    .map((p) => ({ name: p.productName, total: p.unitsSold }))}
                   emptyLabel={t("business.noSalesInPeriod")}
+                  format={count}
                 />
-              )}
+              </Section>
             </div>
-          </section>
-          <section className="rounded-xl border border-border bg-card p-4">
-            <h3 className="text-sm font-semibold">{t("business.topByUnits")}</h3>
-            <div className="mt-4">
-              {isLoading ? (
-                <div className="h-[180px] animate-pulse rounded-lg bg-muted/50" />
-              ) : (
-                <ProductInsightsBarChart
-                  data={topUnits.map((p) => ({ name: p.productName, total: p.unitsSold }))}
-                  emptyLabel={t("business.noSalesInPeriod")}
-                />
-              )}
-            </div>
-          </section>
-        </div>
 
-        <h2 className="mb-3 mt-6 text-sm font-semibold">{t("business.performanceTable")}</h2>
-        <DataTable
-          data={ranking}
-          columns={columns}
-          isLoading={isLoading}
-          emptyLabel={t("business.noSalesInPeriod")}
-        />
-      </div>
-    </div>
+            <div className="space-y-6">
+              <Section
+                title={t("business.performanceTable")}
+                note={t("business.performanceNote")}
+              >
+                {ranking.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">{t("business.noSalesInPeriod")}</p>
+                ) : (
+                  <RowList>
+                    {rows.map((p) => (
+                      <Row
+                        key={p.productId}
+                        title={p.productName}
+                        detail={t("business.performanceDetail", {
+                          units: count(p.unitsSold),
+                          revenue: fmt(p.revenue),
+                        })}
+                        value={fmt(p.estimatedMargin)}
+                        valueDetail={
+                          p.outOfStock
+                            ? t("business.outOfStock")
+                            : t(p.lowStock ? "business.leftCount" : "business.sellStock", {
+                                count: count(p.stock),
+                                stock: count(p.stock),
+                              })
+                        }
+                        tone={p.estimatedMargin < 0 ? "out" : "default"}
+                      />
+                    ))}
+                  </RowList>
+                )}
+                {ranking.length > rows.length ? (
+                  <Button
+                    variant="outline"
+                    className="mt-3 w-full"
+                    onClick={() => setShowAll(true)}
+                  >
+                    {t("business.seeAllCount", { count: ranking.length })}
+                  </Button>
+                ) : null}
+              </Section>
+              <ExportExcelButton
+                label={t("business.exportAll")}
+                isExporting={exporting}
+                onExport={handleExportAll}
+              />
+            </div>
+          </div>
+        ) : null}
+      </LoadState>
+    </>
   );
 }

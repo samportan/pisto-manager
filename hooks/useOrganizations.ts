@@ -38,7 +38,10 @@ export function useOrganizations() {
 
   return {
     organizations: query.data ?? [],
-    isLoading: !sessionReady || query.isLoading,
+    isLoading: !sessionReady || (query.isPending && query.fetchStatus !== "idle"),
+    /** Could not read the stores. Not the same as having none. */
+    loadError: query.data ? null : query.error,
+    reload: query.refetch,
     userId,
     createOrganization: createMutation.mutateAsync,
     isCreating: createMutation.isPending,

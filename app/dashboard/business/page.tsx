@@ -1,10 +1,7 @@
-import type { Metadata } from "next";
+import { pageTitle } from "@/lib/i18n/page-metadata";
 import { BusinessOverview } from "@/components/business/business-overview";
 
-export const metadata: Metadata = {
-  title: "Business Overview",
-  description: "Business finance KPIs",
-};
+export const generateMetadata = pageTitle((m) => m.nav.overview);
 
 export default function BusinessOverviewPage() {
   return <BusinessOverview />;

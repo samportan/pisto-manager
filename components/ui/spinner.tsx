@@ -1,11 +1,10 @@
-import { Loader2 } from "lucide-react";
-
 import { cn } from "@/lib/utils";
 
 type SpinnerProps = {
   className?: string;
 };
 
+/** The coin going round its ring: a wait the person started (saving, exporting). */
 export function Spinner({ className }: SpinnerProps) {
-  return <Loader2 className={cn("size-4 animate-spin", className)} aria-hidden />;
+  return <span className={cn("coin-spin size-4", className)} aria-hidden />;
 }

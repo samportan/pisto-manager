@@ -49,13 +49,13 @@ function useInvalidatePurchases() {
   };
 }
 
-async function refetchProductsIfNeeded(
+function refetchProductsIfNeeded(
   queryClient: ReturnType<typeof useQueryClient>,
   orgId: string | null,
   affectsStock: boolean
 ) {
   if (affectsStock) {
-    await refreshStockQueries(queryClient, orgId);
+    refreshStockQueries(queryClient, orgId);
   }
 }
 
@@ -78,9 +78,9 @@ export function usePurchases(opts?: ListPurchasesOptions & { fetchList?: boolean
       if (!orgId) throw new Error("Must select a business organization.");
       return createPurchaseWithItems({ ...payload, organization_id: orgId });
     },
-    onSuccess: async (_data, variables) => {
+    onSuccess: (_data, variables) => {
       invalidate();
-      await refetchProductsIfNeeded(
+      refetchProductsIfNeeded(
         queryClient,
         orgId,
         variables.receipt_status === "received"
@@ -90,10 +90,10 @@ export function usePurchases(opts?: ListPurchasesOptions & { fetchList?: boolean
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => softDeletePurchase(id),
-    onSuccess: async () => {
+    onSuccess: () => {
       invalidate();
       void queryClient.invalidateQueries({ queryKey: ["purchase-items"] });
-      await refetchProductsIfNeeded(queryClient, orgId, true);
+      refetchProductsIfNeeded(queryClient, orgId, true);
     },
   });
 
@@ -118,6 +118,8 @@ export function usePurchases(opts?: ListPurchasesOptions & { fetchList?: boolean
     purchases: query.data ?? [],
     isLoading: query.isPending && !query.data,
     isFetching: query.isFetching,
+    error: query.data ? null : query.error,
+    refetch: query.refetch,
     createPurchaseWithItems: createMutation.mutateAsync,
     deletePurchase: deleteMutation.mutateAsync,
     isCreating: createMutation.isPending,
@@ -132,10 +134,10 @@ export function useDeletePurchase() {
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => softDeletePurchase(id),
-    onSuccess: async () => {
+    onSuccess: () => {
       invalidate();
       void queryClient.invalidateQueries({ queryKey: ["purchase-items"] });
-      await refetchProductsIfNeeded(queryClient, orgId, true);
+      refetchProductsIfNeeded(queryClient, orgId, true);
     },
   });
 
@@ -152,7 +154,7 @@ export function useUpdatePendingPurchase() {
 
   const mutation = useMutation({
     mutationFn: (args: UpdatePendingPurchaseArgs) => updatePendingPurchase(args),
-    onSuccess: async () => {
+    onSuccess: () => {
       invalidate();
       void queryClient.invalidateQueries({ queryKey: ["purchase-items"] });
     },
@@ -171,10 +173,10 @@ export function useReceivePurchase() {
 
   const mutation = useMutation({
     mutationFn: (args: ReceivePurchaseArgs) => receivePurchase(args),
-    onSuccess: async () => {
+    onSuccess: () => {
       invalidate();
       void queryClient.invalidateQueries({ queryKey: ["purchase-items"] });
-      await refetchProductsIfNeeded(queryClient, orgId, true);
+      refetchProductsIfNeeded(queryClient, orgId, true);
     },
   });
 
@@ -191,10 +193,10 @@ export function useUpdateReceivedPurchase() {
 
   const mutation = useMutation({
     mutationFn: (args: UpdateReceivedPurchaseArgs) => updateReceivedPurchase(args),
-    onSuccess: async () => {
+    onSuccess: () => {
       invalidate();
       void queryClient.invalidateQueries({ queryKey: ["purchase-items"] });
-      await refetchProductsIfNeeded(queryClient, orgId, true);
+      refetchProductsIfNeeded(queryClient, orgId, true);
     },
   });
 
@@ -211,7 +213,7 @@ export function useCancelPendingPurchase() {
 
   const mutation = useMutation({
     mutationFn: (id: string) => cancelPendingPurchase(id),
-    onSuccess: async () => {
+    onSuccess: () => {
       invalidate();
       void queryClient.invalidateQueries({ queryKey: ["purchase-items"] });
     },
@@ -246,5 +248,7 @@ export function usePurchasesPaginated(
     isPageLoading: query.isFetching && (query.isPlaceholderData || !query.data),
     isRefreshing: query.isFetching && !!query.data && !query.isPlaceholderData,
     isFetching: query.isFetching,
+    error: query.data ? null : query.error,
+    refetch: query.refetch,
   };
 }

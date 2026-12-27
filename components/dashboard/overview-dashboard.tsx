@@ -158,7 +158,6 @@ export function OverviewDashboard() {
         <PeriodFilter
           value={period}
           onChange={setPeriod}
-          presets={["this_month", "last_month"]}
           className="mb-6"
         />
 

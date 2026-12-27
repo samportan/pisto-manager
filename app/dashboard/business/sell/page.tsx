@@ -1,11 +1,7 @@
-import type { Metadata } from "next";
-
+import { pageTitle } from "@/lib/i18n/page-metadata";
 import { QuickSellView } from "@/components/business/quick-sell-view";
 
-export const metadata: Metadata = {
-  title: "Vender",
-  description: "Quick sale",
-};
+export const generateMetadata = pageTitle((m) => m.nav.sell);
 
 export default async function SellPage({
   searchParams,

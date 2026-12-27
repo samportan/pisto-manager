@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { toDatetimeLocalValue } from "@/components/business/add-sale-form";
+import { isoFromDatetimeLocal, toDatetimeLocalValue } from "@/components/business/add-sale-form";
 import { ContactPicker } from "@/components/business/contact-picker";
+import { Totals } from "@/components/business/detail";
 import {
   DocumentLine,
   DocumentLineList,
@@ -10,23 +11,18 @@ import {
   LineQty,
 } from "@/components/business/document-lines";
 import { ProductPicker } from "@/components/business/product-picker";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { MoneyInput, moneyInputToNumber } from "@/components/ui/money-input";
-import { NativeSelect } from "@/components/ui/select-native";
-import { PendingLabel } from "@/components/ui/pending-label";
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+  FormField,
+  MoreFields,
+  SheetBody,
+  SheetForm,
+  SideSheet,
+} from "@/components/business/sheet-form";
+import { Input } from "@/components/ui/input";
+import { LoadState } from "@/components/ui/load-state";
+import { MoneyInput, moneyInputToNumber } from "@/components/ui/money-input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { useContacts } from "@/hooks/useContacts";
-import { useProducts } from "@/hooks/useProducts";
 import { usePurchaseItems } from "@/hooks/usePurchaseItems";
 import {
   useReceivePurchase,
@@ -46,6 +42,7 @@ import type { Product } from "@/lib/db/products";
 import { formatMoneyDisplay } from "@/lib/format-money";
 import { formatMoneyInputValue, multiplyMoney, sumMoney } from "@/lib/money";
 import { savedUnitCost } from "@/lib/purchase-packs";
+import { UserMessage } from "@/lib/rpc-error-messages";
 import { isDecimalUom, validateQuantity } from "@/lib/uom";
 
 type EditLine = {
@@ -89,7 +86,8 @@ export function EditPurchaseSheet({
   const { t, intlLocale, currency } = useT();
   const toast = useAppToast();
   const fmt = (v: number) => formatMoneyDisplay(v, { currency, locale: intlLocale });
-  const { data: existingLines, isLoading } = usePurchaseItems(purchase?.id ?? null);
+  const itemsQuery = usePurchaseItems(purchase?.id ?? null);
+  const existingLines = itemsQuery.data;
   const { updatePendingPurchase, isUpdating: isUpdatingPending } = useUpdatePendingPurchase();
   const { updateReceivedPurchase, isUpdating: isUpdatingReceived } = useUpdateReceivedPurchase();
 
@@ -201,10 +199,10 @@ export function EditPurchaseSheet({
       const received = Number(row.quantity_received) || 0;
       const unit = row.exact_cost ?? moneyInputToNumber(row.unit_cost);
       const pr = productById.get(row.product_id);
-      if (!pr) throw new Error(t("business.errorPickProduct"));
+      if (!pr) throw new UserMessage(t("business.errorPickProduct"));
       const qty = isPending ? ordered : received;
       if (!validateQuantity(qty, pr.unit_of_measure)) {
-        throw new Error(t("business.errorQtyInvalid"));
+        throw new UserMessage(t("business.errorQtyInvalid"));
       }
       items.push({
         product_id: row.product_id,
@@ -214,20 +212,23 @@ export function EditPurchaseSheet({
         line_total: multiplyMoney(qty, unit),
       });
     }
-    if (items.length === 0) throw new Error(t("business.errorAddLine"));
+    if (items.length === 0) throw new UserMessage(t("business.errorAddLine"));
     return items;
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSubmit() {
     if (!purchase) return;
+    if (!navigator.onLine) {
+      toast.offline();
+      return;
+    }
     try {
       const items = buildItems();
       if (isPending) {
         await updatePendingPurchase({
           purchase_id: purchase.id,
           supplier_id: supplierId || null,
-          date: new Date(dateLocal).toISOString(),
+          date: isoFromDatetimeLocal(dateLocal),
           notes: notes.trim() || null,
           expected_at: expectedAtLocal ? new Date(expectedAtLocal).toISOString() : null,
           fees_amount: feesPreview,
@@ -238,7 +239,7 @@ export function EditPurchaseSheet({
         await updateReceivedPurchase({
           purchase_id: purchase.id,
           supplier_id: supplierId || null,
-          date: new Date(dateLocal).toISOString(),
+          date: isoFromDatetimeLocal(dateLocal),
           notes: notes.trim() || null,
           fees_amount: feesPreview,
           fees_notes: feesNotes.trim() || null,
@@ -249,7 +250,7 @@ export function EditPurchaseSheet({
       onOpenChange(false);
       onSuccess?.();
     } catch (err) {
-      toast.errorFrom(err);
+      toast.errorFrom(err, "save", { reviewHref: "/dashboard/business/purchases" });
     }
   }
 
@@ -267,21 +268,32 @@ export function EditPurchaseSheet({
   const pickerProducts = products.filter((p) => p.is_active);
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-full gap-0 overflow-y-auto p-0 sm:max-w-2xl">
-        <SheetHeader className="border-b border-border px-4 py-4 text-left">
-          <SheetTitle>{t("business.editPurchase")}</SheetTitle>
-          <SheetDescription>{t("business.editPurchaseDescription")}</SheetDescription>
-        </SheetHeader>
-        {isLoading ? (
-          <div className="space-y-2 p-4">
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-full" />
-          </div>
-        ) : (
-          <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4 px-4 py-4">
-            <div className="space-y-2">
-              <Label htmlFor="edit-supplier">{t("business.supplier")}</Label>
+    <SideSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      busy={isSubmitting}
+      wide
+      title={t("business.editPurchase")}
+    >
+      <LoadState
+        loading={itemsQuery.isLoading}
+        error={existingLines ? null : itemsQuery.error}
+        onRetry={() => void itemsQuery.refetch()}
+        skeleton={
+          <SheetBody>
+            <Skeleton still className="h-24 rounded-xl" />
+            <Skeleton still index={1} className="h-24 rounded-xl" />
+            <Skeleton still index={2} className="h-11 rounded-lg" />
+          </SheetBody>
+        }
+      >
+          <SheetForm
+            onSubmit={handleSubmit}
+            onCancel={() => onOpenChange(false)}
+            submitLabel={t("common.save")}
+            isSubmitting={isSubmitting}
+          >
+            <FormField id="edit-supplier" label={t("business.supplier")}>
               <ContactPicker
                 id="edit-supplier"
                 contacts={suppliers}
@@ -291,73 +303,15 @@ export function EditPurchaseSheet({
                 emptyLabel={t("business.noSupplier")}
                 searchPlaceholder={t("business.searchSuppliers")}
                 noMatchLabel={t("business.noSuppliersMatch")}
-                className="h-11 text-base"
+                className="h-11"
               />
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="edit-date">{t("business.date")}</Label>
-                <Input
-                  id="edit-date"
-                  type="datetime-local"
-                  value={dateLocal}
-                  onChange={(e) => setDateLocal(e.target.value)}
-                  required
-                  className="h-11 text-base"
-                />
-              </div>
-              {isPending ? (
-                <div className="space-y-2">
-                  <Label htmlFor="edit-expected">{t("business.expectedDelivery")}</Label>
-                  <Input
-                    id="edit-expected"
-                    type="datetime-local"
-                    value={expectedAtLocal}
-                    onChange={(e) => setExpectedAtLocal(e.target.value)}
-                    className="h-11 text-base"
-                  />
-                </div>
-              ) : null}
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="edit-fees">{t("business.feesAmount")}</Label>
-                <MoneyInput
-                  id="edit-fees"
-                  className="h-11 text-base"
-                  value={feesAmount}
-                  onChange={setFeesAmount}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="edit-fees-notes">{t("business.feesNotes")}</Label>
-                <Input
-                  id="edit-fees-notes"
-                  value={feesNotes}
-                  onChange={(e) => setFeesNotes(e.target.value)}
-                  placeholder={t("business.feesNotesPlaceholder")}
-                  className="h-11 text-base"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="edit-notes">{t("business.notes")}</Label>
-              <Textarea
-                id="edit-notes"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                rows={2}
-              />
-            </div>
+            </FormField>
 
             <DocumentLineList addLabel={t("business.addLine")} onAdd={addLine}>
               {lines.map((row) => {
                 const qtyProps = qtyInputProps(row.product_id);
                 const pr = row.product_id ? productById.get(row.product_id) : undefined;
-                const unit = pr ? t(`business.uom.${pr.unit_of_measure}`) : undefined;
+                const unit = pr ? t(`business.uomMany.${pr.unit_of_measure}`) : undefined;
                 return (
                   <DocumentLine
                     key={row.key}
@@ -374,7 +328,7 @@ export function EditPurchaseSheet({
                     }
                   >
                     {isPending ? (
-                      <LineField label={t("business.qtyOrdered")}>
+                      <LineField group label={t("business.qtyOrdered")}>
                         <LineQty
                           value={row.quantity_ordered}
                           onChange={(quantity_ordered) => setLine(row.key, { quantity_ordered })}
@@ -394,7 +348,7 @@ export function EditPurchaseSheet({
                             {unit ? <span className="ml-2 text-sm">{unit}</span> : null}
                           </p>
                         </LineField>
-                        <LineField label={t("business.qtyReceived")}>
+                        <LineField group label={t("business.qtyReceived")}>
                           <LineQty
                             value={row.quantity_received}
                             onChange={(quantity_received) =>
@@ -421,38 +375,56 @@ export function EditPurchaseSheet({
               })}
             </DocumentLineList>
 
-            <div className="rounded-xl border border-border bg-muted/30 p-4 text-sm">
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">{t("business.subtotal")}</span>
-                <span className="tabular-nums font-medium">{fmt(subtotalPreview)}</span>
-              </div>
-              {feesPreview !== 0 ? (
-                <div className="mt-2 flex justify-between">
-                  <span className="text-muted-foreground">{t("business.feesAmount")}</span>
-                  <span className="tabular-nums font-medium">{fmt(feesPreview)}</span>
-                </div>
+            <MoreFields label={t("business.purchaseMore")}>
+              <FormField id="edit-date" label={t("business.date")}>
+                <Input
+                  id="edit-date"
+                  type="datetime-local"
+                  value={dateLocal}
+                  onChange={(e) => setDateLocal(e.target.value)}
+                />
+              </FormField>
+              {isPending ? (
+                <FormField id="edit-expected" label={t("business.expectedDelivery")}>
+                  <Input
+                    id="edit-expected"
+                    type="datetime-local"
+                    value={expectedAtLocal}
+                    onChange={(e) => setExpectedAtLocal(e.target.value)}
+                  />
+                </FormField>
               ) : null}
-              <div className="mt-2 flex justify-between text-base font-bold">
-                <span>{t("business.total")}</span>
-                <span className="tabular-nums">{fmt(totalPreview)}</span>
-              </div>
-            </div>
+              <FormField id="edit-fees" label={t("business.feesAmount")}>
+                <MoneyInput id="edit-fees" value={feesAmount} onChange={setFeesAmount} />
+              </FormField>
+              <FormField id="edit-fees-notes" label={t("business.feesNotes")}>
+                <Input
+                  id="edit-fees-notes"
+                  value={feesNotes}
+                  onChange={(e) => setFeesNotes(e.target.value)}
+                  placeholder={t("business.feesNotesPlaceholder")}
+                />
+              </FormField>
+              <FormField id="edit-notes" label={t("business.notes")}>
+                <Textarea
+                  id="edit-notes"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  rows={2}
+                />
+              </FormField>
+            </MoreFields>
 
-            <div className="flex gap-2">
-              <Button type="button" variant="outline" className="flex-1" onClick={() => onOpenChange(false)}>
-                {t("common.cancel")}
-              </Button>
-              <Button type="submit" className="flex-1" disabled={isSubmitting}>
-                {isSubmitting ? (
-                  <PendingLabel label={t("common.saving")} spinnerClassName="size-3.5" />
-                ) : (
-                  t("common.save")
-                )}
-              </Button>
-            </div>
-          </form>
-        )}
-      </SheetContent>
-    </Sheet>
+            <Totals
+              rows={[
+                feesPreview !== 0 && [t("business.subtotal"), fmt(subtotalPreview)],
+                feesPreview !== 0 && [t("business.feesAmount"), fmt(feesPreview)],
+              ]}
+              label={t("business.total")}
+              total={fmt(totalPreview)}
+            />
+          </SheetForm>
+      </LoadState>
+    </SideSheet>
   );
 }

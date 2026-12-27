@@ -16,6 +16,23 @@ function extractErrorMessage(err: unknown): string {
   return "";
 }
 
+/** Text already written for the person, in their language: shown as it is. */
+export class UserMessage extends Error {}
+
+/** The request may or may not have reached the database before the signal dropped. */
+export function isNetworkError(err: unknown): boolean {
+  const message = extractErrorMessage(err).toLowerCase();
+  return (
+    message.includes("failed to fetch") ||
+    message.includes("load failed") ||
+    message.includes("networkerror") ||
+    message.includes("network request failed") ||
+    message.includes("fetch failed") ||
+    message.includes("err_network") ||
+    message.includes("the network connection was lost")
+  );
+}
+
 export function mapRpcError(
   message: string,
   t: TranslateFn,
@@ -75,7 +92,8 @@ export function mapRpcError(
     return t("toast.errorBarcodeDuplicate");
   }
 
-  if (message.trim()) return message;
+  // Our own messages are already in the reader's language; database text is not.
+  if (process.env.NODE_ENV !== "production") console.warn("Unmapped error:", message);
   return t(context === "delete" ? "common.errorDelete" : "common.errorSave");
 }
 
@@ -84,6 +102,7 @@ export function resolveErrorMessage(
   t: TranslateFn,
   context: "save" | "delete" = "save"
 ): string {
+  if (err instanceof UserMessage) return err.message;
   const raw = extractErrorMessage(err);
   if (!raw.trim()) {
     return t(context === "delete" ? "common.errorDelete" : "common.errorSave");

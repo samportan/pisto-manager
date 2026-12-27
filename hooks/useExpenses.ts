@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createExpense,
   deleteExpense,
+  restoreExpense,
   getExpensesByOrgId,
   updateExpense,
   type ListExpensesOptions,
@@ -61,13 +62,21 @@ export function useExpenses(opts?: ListExpensesOptions) {
     onSuccess: () => invalidate(),
   });
 
+  const restoreMutation = useMutation({
+    mutationFn: (id: string) => restoreExpense(id),
+    onSuccess: () => invalidate(),
+  });
+
   return {
     expenses: query.data ?? [],
     isLoading: query.isPending && !query.data,
     isFetching: query.isFetching,
+    error: query.data ? null : query.error,
+    refetch: query.refetch,
     createExpense: createMutation.mutateAsync,
     updateExpense: updateMutation.mutateAsync,
     deleteExpense: deleteMutation.mutateAsync,
+    restoreExpense: restoreMutation.mutateAsync,
     isCreating: createMutation.isPending,
     isUpdating: updateMutation.isPending,
     isDeleting: deleteMutation.isPending,

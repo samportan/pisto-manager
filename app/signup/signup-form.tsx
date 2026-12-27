@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowLeft, Check, Copy, Mail, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Check, Copy, Mail } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useT } from "@/hooks/useTranslations";
 import { cn } from "@/lib/utils";
@@ -38,82 +38,36 @@ export function SignupForm() {
   }
 
   return (
-    <div className="w-full space-y-6">
-      <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 sm:p-5">
-        <div className="flex items-start gap-3">
-          <div className="rounded-lg bg-primary/10 p-2 text-primary shrink-0">
-            <ShieldCheck className="size-5" />
-          </div>
-          <div className="space-y-1">
-            <span className="inline-block rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
-              {t("auth.requestAccessBadge")}
-            </span>
-            <h2 className="text-sm font-semibold text-foreground">
-              {t("auth.requestAccessCardTitle")}
-            </h2>
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              {t("auth.requestAccessCardDesc")}
-            </p>
-          </div>
-        </div>
+    <div className="space-y-6">
+      <p className="text-base leading-relaxed">{t("auth.requestAccessInstructions")}</p>
 
-        <div className="mt-4 rounded-lg border border-border bg-background/80 p-3">
-          <p className="text-[11px] font-medium text-muted-foreground">
-            {t("auth.email")}
-          </p>
-          <p className="font-mono text-sm font-semibold text-foreground select-all break-all">
-            {ADMIN_EMAIL}
-          </p>
-        </div>
-
-        <div className="mt-4 flex flex-col gap-2.5 w-full">
-          <a
-            href={mailtoUrl}
-            className={cn(
-              buttonVariants({ variant: "default" }),
-              "w-full h-10 gap-2 justify-center text-center font-medium"
-            )}
-          >
-            <Mail className="size-4 shrink-0" />
-            <span>{t("auth.requestAccessSendEmail")}</span>
-          </a>
-
-          <Button
-            type="button"
-            variant="outline"
-            className="w-full h-10 gap-2 justify-center font-medium"
-            onClick={() => void handleCopy()}
-          >
-            {copied ? (
-              <>
-                <Check className="size-4 text-emerald-500 shrink-0" />
-                <span>{t("auth.requestAccessEmailCopied")}</span>
-              </>
-            ) : (
-              <>
-                <Copy className="size-4 shrink-0" />
-                <span>{t("auth.requestAccessCopyEmail")}</span>
-              </>
-            )}
-          </Button>
-        </div>
+      <div>
+        <p className="text-sm text-muted-foreground">{t("auth.requestAccessWriteTo")}</p>
+        <p className="mt-1 text-base font-medium break-all select-all">{ADMIN_EMAIL}</p>
       </div>
 
-      <div className="rounded-xl border border-border/60 bg-muted/20 p-4 space-y-2">
-        <p className="text-xs font-semibold text-foreground">
-          {t("auth.requestAccessInstructionsTitle")}
-        </p>
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          {t("auth.requestAccessInstructions")}
-        </p>
+      <div className="flex flex-col gap-2">
+        <a href={mailtoUrl} className={cn(buttonVariants({ size: "lg" }), "w-full")}>
+          <Mail aria-hidden />
+          {t("auth.requestAccessSendEmail")}
+        </a>
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full"
+          onClick={() => void handleCopy()}
+        >
+          {copied ? <Check className="text-success" aria-hidden /> : <Copy aria-hidden />}
+          {t(copied ? "auth.requestAccessEmailCopied" : "auth.requestAccessCopyEmail")}
+        </Button>
       </div>
 
-      <p className="text-center text-sm text-muted-foreground">
+      <p className="text-center">
         <Link
           href="/login"
-          className="inline-flex items-center gap-1.5 font-semibold text-primary hover:text-primary/80 transition-colors"
+          className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium underline underline-offset-4"
         >
-          <ArrowLeft className="size-3.5" />
+          <ArrowLeft className="size-4" aria-hidden />
           {t("auth.requestAccessBackToLogin")}
         </Link>
       </p>

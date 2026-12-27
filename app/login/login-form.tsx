@@ -6,19 +6,24 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PendingLabel } from "@/components/ui/pending-label";
 import { useT } from "@/hooks/useTranslations";
 import { createClient } from "@/lib/client";
+import { isNetworkError } from "@/lib/rpc-error-messages";
+import { markSigningOut } from "@/lib/signing-out";
 import { getSafeRedirectUrl } from "@/lib/safe-redirect";
 import { isSupabaseConfigured } from "@/lib/supabase-config";
 
 type LoginFormProps = {
   nextPath?: string;
+  /** The session ended by itself: explain why this screen appeared. */
+  sessionClosed?: boolean;
 };
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_SECONDS = 60;
 
-export function LoginForm({ nextPath }: LoginFormProps) {
+export function LoginForm({ nextPath, sessionClosed }: LoginFormProps) {
   const router = useRouter();
   const { t } = useT();
   const [error, setError] = useState<string | null>(null);
@@ -91,9 +96,14 @@ export function LoginForm({ nextPath }: LoginFormProps) {
         password,
       });
 
-      setPending(false);
+      if (signError && isNetworkError(signError)) {
+        setPending(false);
+        setError(t("auth.offline"));
+        return;
+      }
 
       if (signError) {
+        setPending(false);
         const nextFailed = failedAttempts + 1;
         setFailedAttempts(nextFailed);
 
@@ -110,24 +120,31 @@ export function LoginForm({ nextPath }: LoginFormProps) {
         return;
       }
 
+      // The button stays busy until the next screen takes over.
+      markSigningOut(false);
       // Successful login: reset failed attempts and redirect safely
       setFailedAttempts(0);
       const safeTarget = getSafeRedirectUrl(nextPath, "/dashboard");
       router.push(safeTarget);
       router.refresh();
-    } catch {
+    } catch (err) {
       setPending(false);
-      setError(t("auth.invalidCredentials"));
+      setError(t(isNetworkError(err) ? "auth.offline" : "auth.invalidCredentials"));
     }
   }
 
   const isLocked = lockoutRemaining > 0;
 
   return (
-    <form className="space-y-4" onSubmit={handleSubmit}>
+    <form className="space-y-5" onSubmit={handleSubmit}>
+      {sessionClosed && !error && !info ? (
+        <p className="rounded-lg border border-border bg-card px-4 py-3 text-sm" role="status">
+          <span className="font-medium">{t("auth.closedTitle")}</span> {t("auth.closedBody")}
+        </p>
+      ) : null}
       {error ? (
         <p
-          className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+          className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm"
           role="alert"
         >
           {error}
@@ -135,7 +152,7 @@ export function LoginForm({ nextPath }: LoginFormProps) {
       ) : null}
       {info ? (
         <p
-          className="rounded-lg border border-primary/20 bg-primary/10 px-3 py-2 text-sm text-foreground leading-relaxed"
+          className="rounded-lg border border-border bg-card px-4 py-3 text-sm leading-relaxed"
           role="status"
         >
           {info}
@@ -143,17 +160,13 @@ export function LoginForm({ nextPath }: LoginFormProps) {
       ) : null}
 
       <div className="space-y-2">
-        <label
-          htmlFor="email"
-          className="block text-xs font-semibold text-muted-foreground"
-        >
-          {t("auth.email")}
-        </label>
+        <Label htmlFor="email">{t("auth.email")}</Label>
         <Input
           id="email"
           name="email"
           type="email"
           autoComplete="email"
+          autoCapitalize="none"
           required
           maxLength={254}
           disabled={isLocked || pending}
@@ -162,15 +175,10 @@ export function LoginForm({ nextPath }: LoginFormProps) {
       </div>
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <Label
-            htmlFor="password"
-            className="block text-xs font-semibold text-muted-foreground"
-          >
-            {t("auth.password")}
-          </Label>
+          <Label htmlFor="password">{t("auth.password")}</Label>
           <button
             type="button"
-            className="text-xs font-medium text-primary underline-offset-4 hover:underline transition-colors"
+            className="-my-3 min-h-11 text-sm font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground"
             onClick={handleForgotPassword}
           >
             {t("auth.forgot")}
@@ -184,27 +192,29 @@ export function LoginForm({ nextPath }: LoginFormProps) {
           required
           maxLength={128}
           disabled={isLocked || pending}
-          placeholder="••••••••"
         />
       </div>
 
       <Button
         type="submit"
+        size="lg"
         disabled={pending || isLocked}
-        className="mt-2 w-full"
+        className="h-auto min-h-12 w-full py-2 whitespace-normal"
       >
-        {isLocked
-          ? t("auth.rateLimitLockout", { seconds: lockoutRemaining })
-          : pending
-          ? t("auth.signingIn")
-          : t("auth.signIn")}
+        {isLocked ? (
+          t("auth.rateLimitLockout", { seconds: lockoutRemaining })
+        ) : pending ? (
+          <PendingLabel label={t("auth.signingIn")} />
+        ) : (
+          t("auth.signIn")
+        )}
       </Button>
 
-      <p className="mt-6 text-center text-sm text-muted-foreground">
+      <p className="text-center text-sm text-muted-foreground">
         {t("auth.noAccount")}{" "}
         <Link
           href="/signup"
-          className="font-semibold text-primary hover:text-primary/80 transition-colors"
+          className="inline-flex min-h-11 items-center font-medium text-foreground underline underline-offset-4"
         >
           {t("auth.requestAccess")}
         </Link>

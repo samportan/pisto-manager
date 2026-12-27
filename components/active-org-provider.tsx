@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { usePathname } from "next/navigation";
 import { useOrganizations } from "@/hooks/useOrganizations";
 import {
   persistWorkspace,
@@ -21,13 +20,14 @@ type ActiveOrgContextValue = {
   setActiveOrgId: (id: string | null) => void;
   organizations: Array<{ id: string; name: string; type: "personal" | "business" }>;
   isLoading: boolean;
+  loadError: Error | null;
+  reload: () => void;
 };
 
 const ActiveOrgContext = React.createContext<ActiveOrgContextValue | null>(null);
 
 export function ActiveOrgProvider({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
-  const { organizations, isLoading: orgsLoading } = useOrganizations();
+  const { organizations, isLoading: orgsLoading, loadError, reload } = useOrganizations();
   const [workspace, setWorkspaceState] = React.useState(() => readWorkspaceClient());
   const [migrated, setMigrated] = React.useState(false);
 
@@ -55,7 +55,6 @@ export function ActiveOrgProvider({ children }: { children: React.ReactNode }) {
 
   React.useEffect(() => {
     if (!migrated || orgsLoading) return;
-    if (!pathname?.startsWith("/dashboard/business")) return;
     if (businessOrgs.length === 0) return;
 
     const selected = organizations.find((item) => item.id === workspace.orgId);
@@ -65,7 +64,6 @@ export function ActiveOrgProvider({ children }: { children: React.ReactNode }) {
   }, [
     migrated,
     orgsLoading,
-    pathname,
     organizations,
     workspace.orgId,
     businessOrgs,
@@ -97,6 +95,8 @@ export function ActiveOrgProvider({ children }: { children: React.ReactNode }) {
     setActiveOrgId,
     organizations: businessOrgs,
     isLoading: !migrated || orgsLoading,
+    loadError,
+    reload: () => void reload(),
   };
 
   return <ActiveOrgContext.Provider value={value}>{children}</ActiveOrgContext.Provider>;

@@ -6,30 +6,30 @@
 
 :root {
   color-scheme: light;
-  /* Paper and ink. Navy is the action; mint is money in, never a hover wash. */
-  --background: oklch(0.975 0.006 250);
+  /* Warm paper and navy ink. Navy is the action; mint is money in, never a hover wash. */
+  --background: oklch(0.973 0.009 95);
   --foreground: oklch(0.23 0.045 258);
-  --card: oklch(0.995 0.003 250);
+  --card: oklch(0.994 0.004 95);
   --card-foreground: oklch(0.23 0.045 258);
-  --popover: oklch(0.995 0.003 250);
+  --popover: oklch(0.994 0.004 95);
   --popover-foreground: oklch(0.23 0.045 258);
 
   --primary: oklch(0.28 0.075 258);
-  --primary-foreground: oklch(0.98 0.008 250);
+  --primary-foreground: oklch(0.985 0.006 95);
 
   --secondary: oklch(0.48 0.11 255);
-  --secondary-foreground: oklch(0.98 0.008 250);
+  --secondary-foreground: oklch(0.985 0.006 95);
 
   --accent: oklch(0.62 0.12 163);
   --accent-foreground: oklch(0.2 0.04 258);
 
-  --muted: oklch(0.955 0.008 250);
-  --muted-foreground: oklch(0.46 0.03 258);
+  --muted: oklch(0.943 0.013 95);
+  --muted-foreground: oklch(0.45 0.025 258);
 
   --destructive: oklch(0.52 0.18 25);
-  --destructive-foreground: oklch(0.98 0.008 250);
-  --border: oklch(0.9 0.01 250);
-  --input: oklch(0.94 0.008 250);
+  --destructive-foreground: oklch(0.985 0.006 95);
+  --border: oklch(0.885 0.015 95);
+  --input: oklch(0.925 0.013 95);
   --ring: oklch(0.48 0.11 255);
 
   --chart-1: oklch(0.62 0.12 163);
@@ -49,10 +49,17 @@
   --sidebar-border: oklch(0.34 0.035 258);
   --sidebar-ring: oklch(0.78 0.12 163);
 
-  --success: oklch(0.52 0.11 163);
-  --success-foreground: oklch(0.98 0.008 250);
+  --success: oklch(0.5 0.11 163);
+  --success-foreground: oklch(0.985 0.006 95);
   --warning: oklch(0.62 0.14 75);
   --warning-foreground: oklch(0.22 0.04 75);
+
+  /* Loading: a pencil bar and the ink that fills it. */
+  --pencil-bar: oklch(0.905 0.014 95);
+  --ink-fill: oklch(0.82 0.025 250);
+
+  /* Leaves fast, settles gently. No bounce. */
+  --ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .dark {
@@ -101,6 +108,9 @@
   --success-foreground: oklch(0.16 0.04 163);
   --warning: oklch(0.8 0.12 80);
   --warning-foreground: oklch(0.2 0.04 75);
+
+  --pencil-bar: oklch(0.3 0.02 258);
+  --ink-fill: oklch(0.42 0.03 258);
 }
 
 @theme inline {
@@ -140,6 +150,8 @@
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
+  --color-pencil-bar: var(--pencil-bar);
+  --color-ink-fill: var(--ink-fill);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -163,9 +175,27 @@
     @apply bg-background text-foreground;
     text-rendering: optimizeLegibility;
   }
+  /* Fast taps, no blue flash, and never a zoomed page when a field gets focus. */
+  a, button, label, select, summary, [role="button"] {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
   h1 {
     font-weight: 600;
     letter-spacing: -0.025em;
+  }
+  /* iPhones draw date fields their own way: wider than the card and taller than
+     the other fields. Dropping the native look makes them obey our sizes. */
+  input:is([type="date"], [type="datetime-local"], [type="time"], [type="month"]) {
+    -webkit-appearance: none;
+    appearance: none;
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+  }
+  ::-webkit-date-and-time-value {
+    margin: 0;
+    text-align: start;
   }
   ::selection {
     background: color-mix(in oklab, var(--accent) 32%, transparent);
@@ -194,12 +224,154 @@
     min-height: 0;
     max-height: none !important;
   }
-  [data-slot="sheet-footer"] > :is(button, a) {
-    width: 100%;
-    min-height: 2.75rem;
-  }
 }
 
 [data-slot="sheet-footer"] {
   padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
+/* ---------- Loading: a notebook being written ---------- */
+
+/* Nothing shows for the first 0.2s, so fast answers never flicker. */
+.appear-late {
+  animation: pisto-appear 120ms ease-out 200ms both;
+}
+.appear-slow {
+  animation: pisto-appear 200ms ease-out 4s both;
+}
+
+.writing {
+  position: relative;
+  overflow: hidden;
+  background: var(--pencil-bar);
+}
+.writing::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--ink-fill);
+  transform: scaleX(0);
+  transform-origin: left;
+  animation: pisto-write 1.6s ease-out infinite;
+  animation-delay: calc(var(--i, 0) * 90ms);
+}
+
+.coin-spin {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  border-radius: 9999px;
+  border: max(1.5px, 0.1em) solid color-mix(in oklab, currentColor 35%, transparent);
+  animation: pisto-orbit 0.9s linear infinite;
+}
+.coin-spin::after {
+  content: "";
+  position: absolute;
+  top: -22%;
+  left: 31%;
+  width: 38%;
+  height: 38%;
+  border-radius: 9999px;
+  background: var(--accent);
+}
+
+.logo-pen {
+  stroke-dasharray: 40;
+  animation: pisto-pen 0.7s ease-out both;
+}
+.logo-dot {
+  animation: pisto-pulse 1.4s ease-in-out infinite;
+}
+
+.refresh-line {
+  background: var(--accent);
+  transform-origin: left;
+  animation: pisto-write 1.6s ease-out infinite;
+}
+
+@keyframes pisto-appear {
+  from { opacity: 0; }
+}
+@keyframes pisto-write {
+  0% { transform: scaleX(0); opacity: 1; }
+  45% { transform: scaleX(1); opacity: 1; }
+  85%, 100% { transform: scaleX(1); opacity: 0; }
+}
+@keyframes pisto-orbit {
+  to { transform: rotate(1turn); }
+}
+@keyframes pisto-pen {
+  from { stroke-dashoffset: 40; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes pisto-pulse {
+  50% { opacity: 0.35; }
+}
+
+/* ---------- Toasts: a paper slip above the action bar ---------- */
+
+[data-sonner-toast][data-styled="true"] {
+  align-items: flex-start !important;
+  gap: 0.75rem !important;
+  padding: 0.875rem 3.25rem 0.875rem 1rem !important;
+  font-family: inherit !important;
+  font-size: 0.875rem !important;
+  line-height: 1.4 !important;
+  box-shadow: 0 8px 24px -8px rgb(0 0 0 / 0.28) !important;
+}
+[data-sonner-toast] [data-title] {
+  font-weight: 500 !important;
+}
+[data-sonner-toast] [data-description] {
+  color: var(--muted-foreground) !important;
+}
+[data-sonner-toast] [data-icon] {
+  margin-top: 1px !important;
+}
+[data-sonner-toast][data-styled="true"] [data-close-button] {
+  inset: 0 0 auto auto !important;
+  width: 2.75rem !important;
+  height: 2.75rem !important;
+  transform: none !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--muted-foreground) !important;
+}
+[data-sonner-toast][data-styled="true"] [data-close-button] svg {
+  width: 1rem;
+  height: 1rem;
+}
+[data-sonner-toast][data-styled="true"] [data-button] {
+  align-self: center;
+  height: 2.75rem !important;
+  padding: 0 0.875rem !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius) !important;
+  background: var(--card) !important;
+  color: var(--foreground) !important;
+  font-size: 0.875rem !important;
+  font-weight: 500 !important;
+}
+
+/* ---------- Reduced motion: same information, held still ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .writing::after,
+  .coin-spin,
+  .logo-pen,
+  .logo-dot {
+    animation: none !important;
+  }
+  .refresh-line {
+    animation: none !important;
+    transform: none;
+  }
 }

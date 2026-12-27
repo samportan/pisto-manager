@@ -1,10 +1,7 @@
-import type { Metadata } from "next";
+import { pageTitle } from "@/lib/i18n/page-metadata";
 import { NewPurchaseView } from "@/components/business/new-purchase-view";
 
-export const metadata: Metadata = {
-  title: "New purchase",
-  description: "Create a new purchase",
-};
+export const generateMetadata = pageTitle((m) => m.business.newPurchaseTitle);
 
 export default function NewPurchasePage() {
   return <NewPurchaseView />;

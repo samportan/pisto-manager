@@ -1,10 +1,7 @@
-import type { Metadata } from "next";
+import { pageTitle } from "@/lib/i18n/page-metadata";
 import { ProductsPage } from "@/components/business/products-page";
 
-export const metadata: Metadata = {
-  title: "Products",
-  description: "Business products and stock",
-};
+export const generateMetadata = pageTitle((m) => m.nav.products);
 
 export default function ProductsPageRoute() {
   return <ProductsPage />;
