@@ -36,6 +36,7 @@ import type { PurchaseItemRow } from "@/lib/db/purchase-items";
 import type { PurchaseLineInput, PurchasePaymentMethod, PurchaseWithMeta } from "@/lib/db/purchases";
 import { formatMoneyDisplay } from "@/lib/format-money";
 import { formatMoneyInputValue, multiplyMoney, sumMoney } from "@/lib/money";
+import { savedUnitCost } from "@/lib/purchase-packs";
 import { findProductByCode } from "@/lib/product-search";
 import { isDecimalUom, validateQuantity } from "@/lib/uom";
 import type { Product } from "@/lib/db/products";
@@ -47,6 +48,8 @@ type ReceiveLine = {
   quantity_ordered: string;
   quantity_received: string;
   unit_cost: string;
+  /** Cost as bought, with every decimal; dropped once the owner types another. */
+  exact_cost?: number;
 };
 
 type Props = {
@@ -60,10 +63,11 @@ type Props = {
 function linesFromItems(items: PurchaseItemRow[]): ReceiveLine[] {
   return items.map((row) => ({
     key: row.id,
+    exact_cost: savedUnitCost(row),
     product_id: row.product_id,
     quantity_ordered: String(row.quantity_ordered ?? row.quantity),
     quantity_received: String(row.quantity_ordered ?? row.quantity),
-    unit_cost: formatMoneyInputValue(Number(row.unit_cost)),
+    unit_cost: formatMoneyInputValue(savedUnitCost(row)),
   }));
 }
 
@@ -179,7 +183,7 @@ export function ReceivePurchaseSheet({
     for (const row of lines) {
       if (!row.product_id) continue;
       const qty = Number(row.quantity_received) || 0;
-      values.push(multiplyMoney(qty, moneyInputToNumber(row.unit_cost)));
+      values.push(multiplyMoney(qty, row.exact_cost ?? moneyInputToNumber(row.unit_cost)));
     }
     return sumMoney(...values);
   }, [lines]);
@@ -199,7 +203,7 @@ export function ReceivePurchaseSheet({
       if (!row.product_id) continue;
       const ordered = Number(row.quantity_ordered) || 0;
       const received = Number(row.quantity_received) || 0;
-      const unit = moneyInputToNumber(row.unit_cost);
+      const unit = row.exact_cost ?? moneyInputToNumber(row.unit_cost);
       const pr = productById.get(row.product_id);
       if (!pr) throw new Error(t("business.errorPickProduct"));
       if (!validateQuantity(received, pr.unit_of_measure)) {
@@ -473,7 +477,7 @@ export function ReceivePurchaseSheet({
                         <MoneyInput
                           className="h-11 text-base"
                           value={row.unit_cost}
-                          onChange={(unit_cost) => setLine(row.key, { unit_cost })}
+                          onChange={(unit_cost) => setLine(row.key, { unit_cost, exact_cost: undefined })}
                         />
                       </LineField>
                     </DocumentLine>

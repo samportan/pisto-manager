@@ -645,7 +645,31 @@
     "sellCancel": "Cancel sale",
     "sellCancelled": "Sale cancelled. Nothing was saved.",
     "houseCancelled": "Cancelled. Nothing was recorded.",
-    "sellRemoveOne": "Remove one: {name}"
+    "sellRemoveOne": "Remove one: {name}",
+    "buyLoose": "Loose",
+    "buyByBox": "By box or carton",
+    "boxCount": "Boxes or cartons",
+    "boxCost": "Price per box",
+    "costEach": "Cost of each",
+    "boxResult": "{qty} {unit} come in, at {cost} each",
+    "boxResultMissing": "Enter what each box brings to get the cost.",
+    "savePurchaseShort": "Save",
+    "savePurchaseAgain": "Save again",
+    "dontSave": "Don't save",
+    "repeatedPurchaseTitle": "Did you already save it?",
+    "repeatedPurchaseBody": "There is an identical purchase from {date}, for {total}.",
+    "repeatedOrderBody": "There is an identical order from {date}, for {total}, not received yet.",
+    "uomMany": {
+      "unit": "units",
+      "lb": "pounds",
+      "kg": "kilos",
+      "package": "packages",
+      "box": "boxes",
+      "liter": "liters"
+    },
+    "unitsPerBox": "{unit} per box",
+    "purchaseItemsTitle": "What you bought",
+    "addPurchaseItem": "Add product"
   },
   "common": {
     "save": "Save",

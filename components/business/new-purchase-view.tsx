@@ -12,7 +12,7 @@ import { useAppToast } from "@/hooks/useAppToast";
 export function NewPurchaseView() {
   const router = useRouter();
   const toast = useAppToast();
-  const { createPurchaseWithItems, isCreating } = usePurchases();
+  const { createPurchaseWithItems, findRepeated, isCreating } = usePurchases();
   const { contacts, isLoading: contactsLoading } = useContacts();
   const { products, isLoading: productsLoading } = useProducts();
 
@@ -35,6 +35,7 @@ export function NewPurchaseView() {
       products={products}
       suppliers={suppliers}
       isSubmitting={isCreating}
+      findRepeated={findRepeated}
       onCancel={() => router.push("/dashboard/business/purchases")}
       onSubmit={async (payload) => {
         await createPurchaseWithItems(payload);

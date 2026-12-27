@@ -3,6 +3,7 @@ import { createClient } from "../client";
 import { escapeIlikePattern, ilikeOrPart, inOrPart } from "./list-search";
 import type { PaginatedResult } from "./pagination";
 import { fetchAllPages } from "./query-chunks";
+import { REPEATED_PURCHASE_DAYS, type RecentPurchase } from "@/lib/repeated-purchase";
 
 export type { PaginatedResult };
 
@@ -345,6 +346,34 @@ export async function createPurchase(payload: NewPurchase): Promise<Purchase> {
     .single();
   if (error) throw error;
   return normalizePurchase(data as Purchase);
+}
+
+/** Purchases around a date, with what they brought: used to spot one saved twice. */
+export async function getPurchasesAround(orgId: string, date: string): Promise<RecentPurchase[]> {
+  const window = REPEATED_PURCHASE_DAYS * 86_400_000;
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("purchases")
+    .select(
+      "id, date, supplier_id, total, receipt_status, purchase_items(product_id, quantity, deleted_at)"
+    )
+    .eq("organization_id", orgId)
+    .is("deleted_at", null)
+    .gte("date", new Date(Date.parse(date) - window).toISOString())
+    .lte("date", new Date(Date.parse(date) + window).toISOString())
+    .order("date", { ascending: false })
+    .limit(200);
+  if (error) throw error;
+  return (data ?? []).map((row) => ({
+    id: row.id as string,
+    date: row.date as string,
+    supplier_id: row.supplier_id as string | null,
+    total: Number(row.total),
+    receipt_status: row.receipt_status as string,
+    items: (row.purchase_items ?? [])
+      .filter((item) => item.deleted_at == null)
+      .map((item) => ({ product_id: item.product_id as string, quantity: Number(item.quantity) })),
+  }));
 }
 
 export type PurchaseLineInput = {

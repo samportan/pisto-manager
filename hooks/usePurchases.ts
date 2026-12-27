@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   cancelPendingPurchase,
   createPurchaseWithItems,
+  getPurchasesAround,
   getPurchasesByOrgId,
   listPurchasesPaginated,
   receivePurchase,
@@ -20,6 +21,7 @@ import {
 import { useActiveOrganization } from "@/hooks/useActiveOrganization";
 import { useAuthUserId } from "@/hooks/useAuthUserId";
 import { refreshStockQueries } from "@/hooks/useProducts";
+import { findRepeatedPurchase, type RecentPurchase } from "@/lib/repeated-purchase";
 
 export const purchasesKeys = {
   all: (orgId: string, opts?: ListPurchasesOptions) =>
@@ -95,7 +97,24 @@ export function usePurchases(opts?: ListPurchasesOptions & { fetchList?: boolean
     },
   });
 
+  /** Never blocks a purchase: with no signal or a slow answer, there is no warning. */
+  async function findRepeated(
+    draft: Parameters<typeof findRepeatedPurchase>[0]
+  ): Promise<RecentPurchase | null> {
+    if (!orgId) return null;
+    try {
+      const recent = await Promise.race([
+        getPurchasesAround(orgId, draft.date),
+        new Promise<RecentPurchase[]>((resolve) => setTimeout(() => resolve([]), 4000)),
+      ]);
+      return findRepeatedPurchase(draft, recent);
+    } catch {
+      return null;
+    }
+  }
+
   return {
+    findRepeated,
     purchases: query.data ?? [],
     isLoading: query.isPending && !query.data,
     isFetching: query.isFetching,

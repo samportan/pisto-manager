@@ -29,6 +29,10 @@ type DocumentFormPageProps = {
   onSubmit: () => void;
   error?: string | null;
   summaryTitle: string;
+  /** Shown right above the save button: something to read before saving. */
+  notice?: React.ReactNode;
+  /** Phone bar: the button carries the amount ("Guardar $4.75") instead of a separate total. */
+  barSubmitLabel?: string;
 };
 
 export function DocumentFormPage({
@@ -51,9 +55,18 @@ export function DocumentFormPage({
   onSubmit,
   error,
   summaryTitle,
+  notice,
+  barSubmitLabel,
 }: DocumentFormPageProps) {
   return (
-    <div className="flex min-h-full flex-1 flex-col overflow-x-hidden pb-[calc(7.5rem+env(safe-area-inset-bottom))] md:pb-8">
+    <div
+      className={cn(
+        "flex min-h-full flex-1 flex-col overflow-x-hidden md:pb-8",
+        notice
+          ? "pb-[calc(15rem+env(safe-area-inset-bottom))]"
+          : "pb-[calc(8.5rem+env(safe-area-inset-bottom))]"
+      )}
+    >
       <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
         <Link
           href={backHref}
@@ -117,6 +130,7 @@ export function DocumentFormPage({
                   <p className="text-3xl font-bold tabular-nums tracking-tight">{totalFormatted}</p>
                 </CardContent>
               </Card>
+              {notice}
               <div className="flex flex-col gap-2">
                 <Button type="submit" size="lg" disabled={isSubmitting} className="w-full">
                   {isSubmitting ? (
@@ -144,19 +158,22 @@ export function DocumentFormPage({
 
       <div
         className={cn(
-          "fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-[55] border-t border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 md:hidden"
+          "fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-40 border-t border-border bg-background md:hidden"
         )}
       >
+        {notice ? <div className="mx-auto max-w-6xl px-4 pt-3">{notice}</div> : null}
         <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-3 sm:gap-3">
-          <div className="min-w-0 flex-1">
-            <p className="text-xs text-muted-foreground">{totalLabel}</p>
-            <p className="truncate text-lg font-bold tabular-nums">{totalFormatted}</p>
-          </div>
+          {barSubmitLabel ? null : (
+            <div className="min-w-0 flex-1">
+              <p className="text-xs text-muted-foreground">{totalLabel}</p>
+              <p className="truncate text-lg font-bold tabular-nums">{totalFormatted}</p>
+            </div>
+          )}
           <Button
             type="button"
             variant="outline"
             size="sm"
-            className="shrink-0 sm:size-default"
+            className={cn("shrink-0 sm:size-default", barSubmitLabel && "h-12 px-4 text-base")}
             onClick={onCancel}
             disabled={isSubmitting}
           >
@@ -166,13 +183,16 @@ export function DocumentFormPage({
             type="submit"
             form="document-form"
             size="sm"
-            className="shrink-0 sm:size-default"
+            className={cn(
+              "sm:size-default",
+              barSubmitLabel ? "h-12 min-w-0 flex-1 text-base tabular-nums" : "shrink-0"
+            )}
             disabled={isSubmitting}
           >
             {isSubmitting ? (
               <PendingLabel label={savingLabel} spinnerClassName="size-3.5" />
             ) : (
-              submitLabel
+              (barSubmitLabel ?? submitLabel)
             )}
           </Button>
         </div>

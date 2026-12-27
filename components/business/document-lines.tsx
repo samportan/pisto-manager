@@ -11,6 +11,7 @@ export function DocumentLineList({
   hint,
   onAdd,
   addLabel,
+  quietAdd,
   onScan,
   scanLabel,
   scanDisabled,
@@ -21,6 +22,8 @@ export function DocumentLineList({
   hint?: string;
   onAdd: () => void;
   addLabel: string;
+  /** Outlined, for screens where saving is the one filled button. */
+  quietAdd?: boolean;
   onScan?: () => void;
   scanLabel?: string;
   scanDisabled?: boolean;
@@ -44,7 +47,12 @@ export function DocumentLineList({
             {scanLabel}
           </Button>
         ) : null}
-        <Button type="button" className="h-11" onClick={onAdd}>
+        <Button
+          type="button"
+          variant={quietAdd ? "outline" : "default"}
+          className="h-11"
+          onClick={onAdd}
+        >
           <Plus className="size-4" aria-hidden />
           {addLabel}
         </Button>
@@ -144,12 +152,22 @@ export function DocumentLineRead({
   );
 }
 
-export function LineField({ label, children }: { label: string; children: ReactNode }) {
+/** `group`: for steppers. Inside a <label>, tapping the words would press the minus button. */
+export function LineField({
+  label,
+  group,
+  children,
+}: {
+  label: string;
+  group?: boolean;
+  children: ReactNode;
+}) {
+  const Tag = group ? "div" : "label";
   return (
-    <label className="block min-w-0 space-y-1.5 md:min-w-[9rem] md:flex-1">
-      <span className="text-xs text-muted-foreground">{label}</span>
+    <Tag className="block min-w-0 space-y-1.5 md:min-w-[9rem] md:flex-1">
+      <span className="block text-sm text-muted-foreground">{label}</span>
       {children}
-    </label>
+    </Tag>
   );
 }
 
@@ -160,6 +178,7 @@ export function LineQty({
   min = "1",
   inputMode = "numeric",
   suffix,
+  inputLabel,
   decreaseLabel,
   increaseLabel,
 }: {
@@ -169,6 +188,7 @@ export function LineQty({
   min?: string;
   inputMode?: "numeric" | "decimal";
   suffix?: string;
+  inputLabel?: string;
   decreaseLabel: string;
   increaseLabel: string;
 }) {
@@ -196,6 +216,7 @@ export function LineQty({
       </Button>
       <Input
         type="number"
+        aria-label={inputLabel}
         inputMode={inputMode}
         step={step}
         min={min}

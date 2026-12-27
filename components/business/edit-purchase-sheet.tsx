@@ -45,6 +45,7 @@ import type {
 import type { Product } from "@/lib/db/products";
 import { formatMoneyDisplay } from "@/lib/format-money";
 import { formatMoneyInputValue, multiplyMoney, sumMoney } from "@/lib/money";
+import { savedUnitCost } from "@/lib/purchase-packs";
 import { isDecimalUom, validateQuantity } from "@/lib/uom";
 
 type EditLine = {
@@ -53,6 +54,8 @@ type EditLine = {
   quantity_ordered: string;
   quantity_received: string;
   unit_cost: string;
+  /** Cost as bought, with every decimal; dropped once the owner types another. */
+  exact_cost?: number;
 };
 
 type Props = {
@@ -67,10 +70,11 @@ type Props = {
 function linesFromItems(items: PurchaseItemRow[]): EditLine[] {
   return items.map((row) => ({
     key: row.id,
+    exact_cost: savedUnitCost(row),
     product_id: row.product_id,
     quantity_ordered: String(row.quantity_ordered ?? row.quantity),
     quantity_received: String(row.quantity_received ?? row.quantity_ordered ?? row.quantity),
-    unit_cost: formatMoneyInputValue(Number(row.unit_cost)),
+    unit_cost: formatMoneyInputValue(savedUnitCost(row)),
   }));
 }
 
@@ -181,7 +185,7 @@ export function EditPurchaseSheet({
       const qty = isPending
         ? Number(row.quantity_ordered) || 0
         : Number(row.quantity_received) || 0;
-      values.push(multiplyMoney(qty, moneyInputToNumber(row.unit_cost)));
+      values.push(multiplyMoney(qty, row.exact_cost ?? moneyInputToNumber(row.unit_cost)));
     }
     return sumMoney(...values);
   }, [lines, isPending]);
@@ -195,7 +199,7 @@ export function EditPurchaseSheet({
       if (!row.product_id) continue;
       const ordered = Number(row.quantity_ordered) || 0;
       const received = Number(row.quantity_received) || 0;
-      const unit = moneyInputToNumber(row.unit_cost);
+      const unit = row.exact_cost ?? moneyInputToNumber(row.unit_cost);
       const pr = productById.get(row.product_id);
       if (!pr) throw new Error(t("business.errorPickProduct"));
       const qty = isPending ? ordered : received;
@@ -409,7 +413,7 @@ export function EditPurchaseSheet({
                       <MoneyInput
                         className="h-11 text-base"
                         value={row.unit_cost}
-                        onChange={(unit_cost) => setLine(row.key, { unit_cost })}
+                        onChange={(unit_cost) => setLine(row.key, { unit_cost, exact_cost: undefined })}
                       />
                     </LineField>
                   </DocumentLine>

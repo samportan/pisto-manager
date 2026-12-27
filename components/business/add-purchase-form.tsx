@@ -11,9 +11,15 @@ import { ContactPicker } from "@/components/business/contact-picker";
 import {
   DocumentLine,
   DocumentLineList,
-  LineField,
-  LineQty,
 } from "@/components/business/document-lines";
+import {
+  emptyPurchaseLine,
+  fillPurchaseLine,
+  packInputId,
+  PurchaseLineFields,
+  type PurchaseLine,
+} from "@/components/business/purchase-line-fields";
+import { RepeatedPurchaseNotice } from "@/components/business/repeated-purchase-notice";
 import { ProductPicker } from "@/components/business/product-picker";
 import { toDatetimeLocalValue } from "@/components/business/add-sale-form";
 import { Button } from "@/components/ui/button";
@@ -35,12 +41,15 @@ import type {
   PurchasePaymentMethod,
 } from "@/lib/db/purchases";
 import { formatMoneyDisplay } from "@/lib/format-money";
-import { formatMoneyInputValue, multiplyMoney, sumMoney } from "@/lib/money";
+import { multiplyMoney, sumMoney } from "@/lib/money";
 import { findProductByCode } from "@/lib/product-search";
-import { isDecimalUom, validateQuantity } from "@/lib/uom";
-export type PurchaseCollectionMode = "full" | "partial" | "credit";
+import { packQuantity, rememberPacks, unitCostFromTotal } from "@/lib/purchase-packs";
+import type { RecentPurchase } from "@/lib/repeated-purchase";
+import { validateQuantity } from "@/lib/uom";
 
-type Line = { key: string; product_id: string; quantity: string; unit_cost: string };
+const WARNING_GUARD_MS = 700;
+
+export type PurchaseCollectionMode = "full" | "partial" | "credit";
 
 export type PurchaseFormSubmitPayload = {
   supplier_id: string | null;
@@ -59,12 +68,18 @@ type Props = {
   products: Product[];
   suppliers: Contact[];
   onSubmit: (payload: PurchaseFormSubmitPayload) => Promise<void>;
+  /** An identical purchase already saved around that date, if any. */
+  findRepeated: (draft: {
+    date: string;
+    supplier_id: string | null;
+    items: { product_id: string; quantity: number }[];
+  }) => Promise<RecentPurchase | null>;
   onCancel: () => void;
   isSubmitting?: boolean;
 };
 
-export function buildPurchaseLineItems(
-  lines: Line[],
+function buildPurchaseLineItems(
+  lines: PurchaseLine[],
   productById: Map<string, Product>,
   t: (key: string) => string,
   options?: { includeReceived?: boolean }
@@ -72,14 +87,19 @@ export function buildPurchaseLineItems(
   const items: PurchaseLineInput[] = [];
   for (const row of lines) {
     if (!row.product_id) continue;
-    const qty = Number(row.quantity) || 0;
-    const unit = moneyInputToNumber(row.unit_cost);
     const pr = productById.get(row.product_id);
     if (!pr) throw new Error(t("business.errorPickProduct"));
+    const cost = moneyInputToNumber(row.unit_cost);
+    let qty = Number(row.quantity) || 0;
+    let unit = cost;
+    const line_total = multiplyMoney(qty, cost);
+    if (row.pack !== null) {
+      qty = packQuantity(row.quantity, row.pack) ?? 0;
+      unit = unitCostFromTotal(line_total, qty);
+    }
     if (!validateQuantity(qty, pr.unit_of_measure)) {
       throw new Error(t("business.errorQtyInvalid"));
     }
-    const line_total = multiplyMoney(qty, unit);
     items.push({
       product_id: row.product_id,
       quantity_ordered: qty,
@@ -92,7 +112,7 @@ export function buildPurchaseLineItems(
   return items;
 }
 
-export function AddPurchaseForm({ products, suppliers, onSubmit, onCancel, isSubmitting }: Props) {
+export function AddPurchaseForm({ products, suppliers, onSubmit, findRepeated, onCancel, isSubmitting }: Props) {
   const { t, intlLocale, currency } = useT();
   const toast = useAppToast();
   const fmt = (v: number) => formatMoneyDisplay(v, { currency, locale: intlLocale });
@@ -108,9 +128,11 @@ export function AddPurchaseForm({ products, suppliers, onSubmit, onCancel, isSub
   const [feesAmount, setFeesAmount] = React.useState("");
   const [feesNotes, setFeesNotes] = React.useState("");
   const [notes, setNotes] = React.useState("");
-  const [lines, setLines] = React.useState<Line[]>([
-    { key: crypto.randomUUID(), product_id: "", quantity: "1", unit_cost: "" },
-  ]);
+  const [lines, setLines] = React.useState<PurchaseLine[]>(() => [emptyPurchaseLine()]);
+  const [repeated, setRepeated] = React.useState<RecentPurchase | null>(null);
+  const [missingPackKey, setMissingPackKey] = React.useState<string | null>(null);
+  const [checking, setChecking] = React.useState(false);
+  const busy = isSubmitting || checking;
   const [scannerOpen, setScannerOpen] = React.useState(false);
   const [lastScannedKey, setLastScannedKey] = React.useState<string | null>(null);
   const linesRef = React.useRef(lines);
@@ -142,8 +164,17 @@ export function AddPurchaseForm({ products, suppliers, onSubmit, onCancel, isSub
         );
         return;
       }
-      const matched = result.lines.find((row) => row.product_id === result.product.id);
-      setLines(result.lines as Line[]);
+      const scanned =
+        result.action === "added"
+          ? result.lines.map((row) =>
+              row.product_id === result.product.id
+                ? fillPurchaseLine({ ...row, pack: null }, result.product)
+                : row
+            )
+          : result.lines;
+      const matched = scanned.find((row) => row.product_id === result.product.id);
+      setRepeated(null);
+      setLines(scanned);
       if (matched) setLastScannedKey(matched.key);
       const qty = matched?.quantity ?? "1";
       const unit = moneyInputToNumber(matched?.unit_cost ?? "");
@@ -168,53 +199,45 @@ export function AddPurchaseForm({ products, suppliers, onSubmit, onCancel, isSub
   );
 
   useHardwareBarcodeScan({
-    enabled: !isSubmitting && !scannerOpen,
+    enabled: !busy && !scannerOpen,
     onScan: handleBarcodeScan,
   });
 
-  function setLine(key: string, patch: Partial<Line>) {
-    setLines((prev) => {
-      if (patch.product_id) {
-        const duplicate = prev.find(
-          (row) => row.key !== key && row.product_id === patch.product_id
-        );
-        if (duplicate) {
-          const current = prev.find((row) => row.key === key);
-          const addQty = Number(current?.quantity) || 0;
-          const mergedQty = (Number(duplicate.quantity) || 0) + addQty;
-          return prev
-            .filter((row) => row.key !== key)
-            .map((row) =>
-              row.key === duplicate.key
-                ? { ...row, quantity: String(mergedQty || 1) }
-                : row
-            );
-        }
-      }
+  /** A changed purchase is a different one: the warning no longer applies. */
+  function changeLines(update: (prev: PurchaseLine[]) => PurchaseLine[]) {
+    setRepeated(null);
+    setLines(update);
+  }
 
-      return prev.map((row) => {
-        if (row.key !== key) return row;
-        const next = { ...row, ...patch };
-        if (patch.product_id !== undefined && patch.product_id) {
-          const pr = productById.get(patch.product_id);
-          if (pr) {
-            next.unit_cost = pr.cost_price > 0 ? formatMoneyInputValue(pr.cost_price) : "";
-          }
-        }
-        return next;
-      });
+  function setLine(next: PurchaseLine) {
+    changeLines((prev) => prev.map((row) => (row.key === next.key ? next : row)));
+  }
+
+  function pickProduct(key: string, productId: string) {
+    const product = productById.get(productId);
+    if (!product) return;
+    changeLines((prev) => {
+      const current = prev.find((row) => row.key === key);
+      if (!current) return prev;
+      const next = fillPurchaseLine(current, product);
+      // Same product bought the same way: one line. Loose and by the box stay apart.
+      const same = prev.find(
+        (row) => row.key !== key && row.product_id === productId && row.pack === next.pack
+      );
+      if (!same) return prev.map((row) => (row.key === key ? next : row));
+      const quantity = (Number(same.quantity) || 0) + (Number(next.quantity) || 0);
+      return prev
+        .filter((row) => row.key !== key)
+        .map((row) => (row.key === same.key ? { ...row, quantity: String(quantity || 1) } : row));
     });
   }
 
   function addLine() {
-    setLines((prev) => [
-      ...prev,
-      { key: crypto.randomUUID(), product_id: "", quantity: "1", unit_cost: "" },
-    ]);
+    changeLines((prev) => [...prev, emptyPurchaseLine()]);
   }
 
   function removeLine(key: string) {
-    setLines((prev) => (prev.length <= 1 ? prev : prev.filter((r) => r.key !== key)));
+    changeLines((prev) => (prev.length <= 1 ? prev : prev.filter((r) => r.key !== key)));
   }
 
   const lineTotals = React.useMemo(() => {
@@ -251,6 +274,15 @@ export function AddPurchaseForm({ products, suppliers, onSubmit, onCancel, isSub
   }
 
   async function handleSubmit() {
+    if (busy) return;
+    const missing = lines.find((r) => r.product_id && r.pack !== null && !(Number(r.pack) > 0));
+    if (missing) {
+      setMissingPackKey(missing.key);
+      const input = document.getElementById(packInputId(missing.key));
+      input?.focus({ preventScroll: true });
+      input?.scrollIntoView({ block: "center" });
+      return;
+    }
     try {
       const items = buildPurchaseLineItems(lines, productById, t, {
         includeReceived: receiptMode === "received",
@@ -268,9 +300,26 @@ export function AddPurchaseForm({ products, suppliers, onSubmit, onCancel, isSub
         }
       }
 
+      const date = new Date(dateLocal).toISOString();
+      if (!repeated) {
+        setChecking(true);
+        const found = await findRepeated({
+          date,
+          supplier_id: supplierId || null,
+          items: items.map((i) => ({ product_id: i.product_id, quantity: i.quantity_ordered })),
+        });
+        if (found) {
+          setRepeated(found);
+          // The button turns into "save again" under the finger: ignore a double tap.
+          setTimeout(() => setChecking(false), WARNING_GUARD_MS);
+          return;
+        }
+        setChecking(false);
+      }
+
       await onSubmit({
         supplier_id: supplierId || null,
-        date: new Date(dateLocal).toISOString(),
+        date,
         notes: notes.trim() || null,
         receipt_status: receiptMode,
         expected_at: expectedAtLocal ? new Date(expectedAtLocal).toISOString() : null,
@@ -280,20 +329,10 @@ export function AddPurchaseForm({ products, suppliers, onSubmit, onCancel, isSub
         fees_notes: feesNotes.trim() || null,
         items,
       });
+      rememberPacks(lines);
     } catch (err) {
       toast.errorFrom(err);
     }
-  }
-
-  function qtyInputProps(productId: string) {
-    const pr = productId ? productById.get(productId) : undefined;
-    const decimal = pr ? isDecimalUom(pr.unit_of_measure) : false;
-    return {
-      type: "number" as const,
-      inputMode: decimal ? ("decimal" as const) : ("numeric" as const),
-      step: decimal ? "0.01" : "1",
-      min: decimal ? "0.01" : "1",
-    };
   }
 
   const detailsContent = (
@@ -329,7 +368,10 @@ export function AddPurchaseForm({ products, suppliers, onSubmit, onCancel, isSub
           id="po-supplier"
           contacts={suppliers}
           value={supplierId}
-          onValueChange={setSupplierId}
+          onValueChange={(id) => {
+            setRepeated(null);
+            setSupplierId(id);
+          }}
           allowEmpty
           emptyLabel={t("business.noSupplier")}
           searchPlaceholder={t("business.searchSuppliers")}
@@ -346,7 +388,10 @@ export function AddPurchaseForm({ products, suppliers, onSubmit, onCancel, isSub
           id="po-date"
           type="datetime-local"
           value={dateLocal}
-          onChange={(e) => setDateLocal(e.target.value)}
+          onChange={(e) => {
+            setRepeated(null);
+            setDateLocal(e.target.value);
+          }}
           required
           className="h-11 text-base sm:h-10"
         />
@@ -461,11 +506,12 @@ export function AddPurchaseForm({ products, suppliers, onSubmit, onCancel, isSub
     <>
       <DocumentLineList
         hint={scannerOpen ? undefined : t("business.scanReady")}
-        addLabel={t("business.addLine")}
+        addLabel={t("business.addPurchaseItem")}
+        quietAdd
         onAdd={addLine}
         scanLabel={t("business.scanBarcode")}
         onScan={scannerOpen ? undefined : () => setScannerOpen(true)}
-        scanDisabled={isSubmitting}
+        scanDisabled={busy}
         notice={
           <>
             <BarcodeScanPanel
@@ -483,7 +529,6 @@ export function AddPurchaseForm({ products, suppliers, onSubmit, onCancel, isSub
         {lines.map((row) => {
           const lineTotal = lineTotals.get(row.key) ?? 0;
           const pr = row.product_id ? productById.get(row.product_id) : undefined;
-          const qtyProps = qtyInputProps(row.product_id);
           const qtyLabel =
             receiptMode === "pending" ? t("business.qtyOrdered") : t("business.qty");
           return (
@@ -498,30 +543,18 @@ export function AddPurchaseForm({ products, suppliers, onSubmit, onCancel, isSub
                 <ProductPicker
                   products={pickerProducts}
                   value={row.product_id}
-                  onValueChange={(productId) => setLine(row.key, { product_id: productId })}
+                  onValueChange={(productId) => pickProduct(row.key, productId)}
                   className="h-11 w-full"
                 />
               }
             >
-              <LineField label={qtyLabel}>
-                <LineQty
-                  value={row.quantity}
-                  onChange={(quantity) => setLine(row.key, { quantity })}
-                  step={qtyProps.step}
-                  min={qtyProps.min}
-                  inputMode={qtyProps.inputMode}
-                  suffix={pr ? t(`business.uom.${pr.unit_of_measure}`) : undefined}
-                  decreaseLabel={`${qtyLabel} −`}
-                  increaseLabel={`${qtyLabel} +`}
-                />
-              </LineField>
-              <LineField label={t("business.unitCost")}>
-                <MoneyInput
-                  className="h-11 text-base"
-                  value={row.unit_cost}
-                  onChange={(unit_cost) => setLine(row.key, { unit_cost })}
-                />
-              </LineField>
+              <PurchaseLineFields
+                row={row}
+                product={pr}
+                qtyLabel={qtyLabel}
+                missingPack={missingPackKey === row.key && !(Number(row.pack) > 0)}
+                onChange={setLine}
+              />
             </DocumentLine>
           );
         })}
@@ -560,20 +593,28 @@ export function AddPurchaseForm({ products, suppliers, onSubmit, onCancel, isSub
       description={t("business.newPurchaseDescription")}
       detailsTitle={t("business.documentDetails")}
       detailsContent={detailsContent}
-      linesTitle={t("business.lineItems")}
+      linesTitle={t("business.purchaseItemsTitle")}
       linesContent={linesContent}
       totalLabel={t("business.documentTotal")}
       totalFormatted={fmt(totalPreview)}
       summaryExtra={summaryExtra}
       summaryTitle={t("business.summary")}
-      cancelLabel={t("common.cancel")}
+      notice={repeated ? <RepeatedPurchaseNotice purchase={repeated} /> : null}
+      cancelLabel={repeated ? t("business.dontSave") : t("common.cancel")}
       submitLabel={
-        receiptMode === "pending"
-          ? t("business.savePendingOrder")
-          : t("business.savePurchase")
+        repeated
+          ? t("business.savePurchaseAgain")
+          : receiptMode === "pending"
+            ? t("business.savePendingOrder")
+            : t("business.savePurchase")
+      }
+      barSubmitLabel={
+        repeated
+          ? t("business.savePurchaseAgain")
+          : `${t("business.savePurchaseShort")} ${fmt(totalPreview)}`
       }
       savingLabel={t("common.saving")}
-      isSubmitting={isSubmitting}
+      isSubmitting={busy}
       onCancel={onCancel}
       onSubmit={() => void handleSubmit()}
     />

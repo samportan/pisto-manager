@@ -645,7 +645,31 @@
     "sellCancel": "Cancelar venta",
     "sellCancelled": "Venta cancelada. No se guardó nada.",
     "houseCancelled": "Cancelado. No se anotó nada.",
-    "sellRemoveOne": "Quitar uno: {name}"
+    "sellRemoveOne": "Quitar uno: {name}",
+    "buyLoose": "Suelto",
+    "buyByBox": "Por caja o cartón",
+    "boxCount": "Cajas o cartones",
+    "boxCost": "Precio por caja",
+    "costEach": "Costo de cada uno",
+    "boxResult": "Entran {qty} {unit}, a {cost} cada una",
+    "boxResultMissing": "Escribe cuánto trae cada caja para sacar el costo.",
+    "savePurchaseShort": "Guardar",
+    "savePurchaseAgain": "Guardar otra vez",
+    "dontSave": "No guardar",
+    "repeatedPurchaseTitle": "¿Ya la habías anotado?",
+    "repeatedPurchaseBody": "Hay una compra igual del {date}, por {total}.",
+    "repeatedOrderBody": "Hay un pedido igual del {date}, por {total}, que todavía no recibes.",
+    "uomMany": {
+      "unit": "unidades",
+      "lb": "libras",
+      "kg": "kilos",
+      "package": "paquetes",
+      "box": "cajas",
+      "liter": "litros"
+    },
+    "unitsPerBox": "{unit} por caja",
+    "purchaseItemsTitle": "Lo que compraste",
+    "addPurchaseItem": "Agregar producto"
   },
   "common": {
     "save": "Guardar",
