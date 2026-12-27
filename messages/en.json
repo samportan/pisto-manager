@@ -532,7 +532,7 @@
     "sellMoreHint": "Search or scan to see the rest.",
     "sellReviewTitle": "Review sale",
     "sellEmpty": "Tap a product to add it.",
-    "sellMoreOptions": "Credit, card or other price",
+    "sellMoreOptions": "More details (customer, credit, card)",
     "sellSaved": "Sale saved: {total}",
     "sellNoPrice": "{name} has no price. Set one in Products.",
     "houseHint": "Record what you take for yourself. It comes off what you have and isn't a sale.",

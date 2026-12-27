@@ -184,6 +184,19 @@
     font-weight: 600;
     letter-spacing: -0.025em;
   }
+  /* iPhones draw date fields their own way: wider than the card and taller than
+     the other fields. Dropping the native look makes them obey our sizes. */
+  input:is([type="date"], [type="datetime-local"], [type="time"], [type="month"]) {
+    -webkit-appearance: none;
+    appearance: none;
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+  }
+  ::-webkit-date-and-time-value {
+    margin: 0;
+    text-align: start;
+  }
   ::selection {
     background: color-mix(in oklab, var(--accent) 32%, transparent);
     color: var(--foreground);

@@ -617,6 +617,20 @@ function QuickSell({
                     ]}
                   />
                 )}
+                {house ? null : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-11"
+                    disabled={saving}
+                    onClick={() => {
+                      setReviewOpen(false);
+                      setFullForm(true);
+                    }}
+                  >
+                    {t("business.sellMoreOptions")}
+                  </Button>
+                )}
                 <Button
                   type="button"
                   className="h-12 text-base"
@@ -635,31 +649,15 @@ function QuickSell({
                     `${t("business.sellCharge")} ${fmt(total)}`
                   )}
                 </Button>
-                <div className="flex justify-between gap-1">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="h-11 shrink-0 px-2 text-destructive"
-                    disabled={saving}
-                    onClick={handleCancel}
-                  >
-                    {t(house ? "common.cancel" : "business.sellCancel")}
-                  </Button>
-                  {house ? null : (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      className="h-11 min-w-0 flex-1 px-2"
-                      disabled={saving}
-                      onClick={() => {
-                        setReviewOpen(false);
-                        setFullForm(true);
-                      }}
-                    >
-                      {t("business.sellMoreOptions")}
-                    </Button>
-                  )}
-                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-11 text-destructive"
+                  disabled={saving}
+                  onClick={handleCancel}
+                >
+                  {t(house ? "common.cancel" : "business.sellCancel")}
+                </Button>
               </SheetFooter>
             </>
           )}

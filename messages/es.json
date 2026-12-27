@@ -532,7 +532,7 @@
     "sellMoreHint": "Busca o escanea para ver el resto.",
     "sellReviewTitle": "Revisar venta",
     "sellEmpty": "Toca un producto para agregarlo.",
-    "sellMoreOptions": "Fiado, tarjeta, otro precio",
+    "sellMoreOptions": "Más detalles (cliente, fiado, tarjeta)",
     "sellSaved": "Venta guardada: {total}",
     "sellNoPrice": "{name} no tiene precio. Ponle uno en Productos.",
     "houseHint": "Anota lo que tomas para ti. Se resta de lo que hay y no cuenta como venta.",
