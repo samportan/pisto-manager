@@ -56,6 +56,8 @@ export function usePurchasePayments(purchaseId: string | null) {
   return {
     payments: query.data ?? [],
     isLoading: query.isPending && !query.data,
+    error: query.data ? null : query.error,
+    refetch: query.refetch,
   };
 }
 
@@ -74,6 +76,8 @@ export function useOrgPurchasePayments(dateFrom?: string, dateTo?: string) {
   return {
     payments: query.data ?? [],
     isLoading: query.isPending && !query.data,
+    error: query.data ? null : query.error,
+    refetch: query.refetch,
   };
 }
 
@@ -117,6 +121,8 @@ export function useSupplierBalances() {
     balances: query.data ?? [],
     balanceBySupplier: new Map((query.data ?? []).map((b) => [b.supplier_id, b])),
     isLoading: query.isPending && !query.data,
+    error: query.data ? null : query.error,
+    refetch: query.refetch,
   };
 }
 
@@ -136,6 +142,8 @@ export function useOpenPurchasesBySupplier(supplierId: string | null) {
   return {
     purchases: query.data ?? [],
     isLoading: query.isPending && !query.data,
+    error: query.data ? null : query.error,
+    refetch: query.refetch,
   };
 }
 

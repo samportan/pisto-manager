@@ -118,7 +118,7 @@ export function PurchaseLineFields({
             step={!byBox && decimal ? "0.01" : "1"}
             min={!byBox && decimal ? "0.01" : "1"}
             inputMode={!byBox && decimal ? "decimal" : "numeric"}
-            suffix={!byBox && product ? t(`business.uom.${product.unit_of_measure}`) : undefined}
+            suffix={!byBox && many ? many : undefined}
             inputLabel={byBox ? t("business.boxCount") : qtyLabel}
             decreaseLabel={`${byBox ? t("business.boxCount") : qtyLabel} −`}
             increaseLabel={`${byBox ? t("business.boxCount") : qtyLabel} +`}

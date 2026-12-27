@@ -1,10 +1,7 @@
-import type { Metadata } from "next";
+import { pageTitle } from "@/lib/i18n/page-metadata";
 import { ExpensesView } from "@/components/business/expenses-view";
 
-export const metadata: Metadata = {
-  title: "Expenses",
-  description: "Operating, financial, and owner expenses",
-};
+export const generateMetadata = pageTitle((m) => m.nav.expenses);
 
 export default function ExpensesPage() {
   return <ExpensesView />;

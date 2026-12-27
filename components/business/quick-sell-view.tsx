@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { ChevronUp, House, Minus, ScanBarcode, Search, ShoppingCart, X } from "lucide-react";
+import Link from "next/link";
 import { toast as sonner } from "sonner";
 
 import { AddSaleForm } from "@/components/business/add-sale-form";
@@ -11,9 +12,12 @@ import {
   type ScanLogItem,
 } from "@/components/business/barcode-scan-panel";
 import { LineQty } from "@/components/business/document-lines";
+import { SellSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { EmptyState, LoadState } from "@/components/ui/load-state";
 import { PendingLabel } from "@/components/ui/pending-label";
+import { SegmentedControl } from "@/components/ui/segmented";
 import {
   Sheet,
   SheetContent,
@@ -22,14 +26,13 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useAppToast } from "@/hooks/useAppToast";
-import { useProductInsightsAgg } from "@/hooks/useBusinessAnalytics";
 import { useContacts } from "@/hooks/useContacts";
 import { useHardwareBarcodeScan } from "@/hooks/useHardwareBarcodeScan";
-import { useHouseUse, useUnsoldMovements } from "@/hooks/useHouseUse";
+import { useHouseUse } from "@/hooks/useHouseUse";
 import { useProducts } from "@/hooks/useProducts";
 import { useSales } from "@/hooks/useSales";
+import { useSellScores, type SellScores } from "@/hooks/useSellScores";
 import { useT } from "@/hooks/useTranslations";
 import { playScanErrorSound, playScanSuccessSound } from "@/lib/barcode/scan-feedback";
 import type { Product } from "@/lib/db/products";
@@ -40,7 +43,6 @@ import { filterProductsForPicker, findProductByCode } from "@/lib/product-search
 import {
   rankProducts,
   setCartQuantity,
-  unsoldCostByProduct,
   type Cart,
 } from "@/lib/quick-sell";
 import { isOutOfStock } from "@/lib/stock";
@@ -56,44 +58,50 @@ const CANCELLED_TOAST = "sell-cancelled";
 const REMOVED_GUARD_MS = 500;
 
 export function QuickSellView({ initialMode }: { initialMode: Mode }) {
-  const { products, isLoading: productsLoading } = useProducts({ fresh: true });
-  const sold = useProductInsightsAgg("last_30_days");
-  const unsold = useUnsoldMovements(true);
-
-  if (productsLoading || sold.isLoading || unsold.isLoading) {
-    return (
-      <div className="mx-auto w-full max-w-5xl space-y-4 px-4 py-6 sm:px-6">
-        <Skeleton className="h-12 rounded-xl" />
-        <Skeleton className="h-11 rounded-lg" />
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-          {Array.from({ length: 8 }, (_, i) => (
-            <Skeleton key={i} className="h-24 rounded-xl" />
-          ))}
-        </div>
-      </div>
-    );
-  }
+  const { products, isLoading, error, refetch } = useProducts({ fresh: true });
+  const scores = useSellScores(products);
 
   return (
-    <QuickSell
-      initialMode={initialMode}
-      products={products}
-      initialSold={new Map((sold.data?.ranking ?? []).map((r) => [r.productId, r.unitsSold]))}
-      initialUnsold={unsoldCostByProduct(unsold.movements, products)}
-    />
+    <LoadState
+      loading={isLoading || (products.length > 0 && !scores)}
+      error={error}
+      onRetry={() => void refetch()}
+      skeleton={<SellSkeleton />}
+    >
+      {products.length === 0 ? (
+        <NothingToSell />
+      ) : scores ? (
+        <QuickSell initialMode={initialMode} products={products} initialScores={scores} />
+      ) : null}
+    </LoadState>
+  );
+}
+
+function NothingToSell() {
+  const { t } = useT();
+  return (
+    <div className="mx-auto w-full max-w-5xl px-4 pt-8 sm:px-6">
+      <EmptyState
+        title={t("business.noProducts")}
+        body={t("business.sellNoProductsHint")}
+        action={
+          <Button size="lg" render={<Link href="/dashboard/business/products" />}>
+            {t("business.newProduct")}
+          </Button>
+        }
+      />
+    </div>
   );
 }
 
 function QuickSell({
   initialMode,
   products,
-  initialSold,
-  initialUnsold,
+  initialScores,
 }: {
   initialMode: Mode;
   products: Product[];
-  initialSold: Map<string, number>;
-  initialUnsold: Map<string, number>;
+  initialScores: SellScores;
 }) {
   const { t, intlLocale, currency } = useT();
   const toast = useAppToast();
@@ -103,8 +111,7 @@ function QuickSell({
   const saving = isCreating || isRecording;
 
   // Frozen on open: tiles must not move under the finger after each sale.
-  const [soldScore] = React.useState(initialSold);
-  const [unsoldScore] = React.useState(initialUnsold);
+  const [{ sold: soldScore, unsold: unsoldScore }] = React.useState(initialScores);
 
   const [mode, setMode] = React.useState<Mode>(initialMode);
   const [cart, setCart] = React.useState<Cart>(EMPTY_CART);
@@ -139,10 +146,15 @@ function QuickSell({
       : [];
   });
   const total = sumMoney(...lines.map((line) => line.total));
-  const countLabel = t("business.sellCount", { count: lines.length });
+  const countOf = (count: number) =>
+    t(count === 1 ? "business.productCountOne" : "business.productCount", { count });
 
   function add(product: Product): boolean {
     const wanted = (cart.get(product.id) ?? 0) + 1;
+    if (isOutOfStock(product)) {
+      toast.error("business.errorSoldOut", { name: product.name });
+      return false;
+    }
     if (wanted > Number(product.stock)) {
       toast.error("business.errorInsufficientStock", {
         name: product.name,
@@ -203,11 +215,12 @@ function QuickSell({
   function handleCancel() {
     const cancelled = cart;
     reset();
-    sonner(t(house ? "business.houseCancelled" : "business.sellCancelled"), {
-      id: CANCELLED_TOAST,
-      duration: 6000,
-      action: { label: t("business.houseUndo"), onClick: () => setCart(cancelled) },
-    });
+    toast.undo(
+      house ? "business.houseCancelled" : "business.sellCancelled",
+      () => setCart(cancelled),
+      undefined,
+      CANCELLED_TOAST
+    );
   }
 
   function changeMode(next: Mode) {
@@ -242,6 +255,11 @@ function QuickSell({
       }
     }
 
+    if (!navigator.onLine) {
+      toast.offline();
+      return;
+    }
+
     submitting.current = true;
     try {
       if (house) {
@@ -250,9 +268,8 @@ function QuickSell({
           direction: "take",
         });
         if (done.length > 0) {
-          sonner.success(t("business.houseSaved", { count: done.length }), {
-            duration: 8000,
-            action: { label: t("business.houseUndo"), onClick: () => void undoHouse(done) },
+          toast.undo("business.houseSaved", () => void undoHouse(done), {
+            what: countOf(done.length),
           });
         }
         if (error) {
@@ -280,7 +297,7 @@ function QuickSell({
       }
       reset();
     } catch (err) {
-      toast.errorFrom(err);
+      toast.errorFrom(err, "save", { reviewHref: "/dashboard/business/sales" });
     } finally {
       submitting.current = false;
     }
@@ -339,7 +356,7 @@ function QuickSell({
         <p className="mt-2 text-sm text-muted-foreground">{t("business.houseHint")}</p>
       ) : null}
 
-      <div className="sticky top-14 z-10 -mx-4 flex gap-2 bg-background px-4 pb-2 pt-3 sm:-mx-6 sm:px-6">
+      <div className="sticky top-[var(--top-bar)] z-10 -mx-4 flex gap-2 bg-background px-4 pb-2 pt-3 sm:-mx-6 sm:px-6">
         <div className="relative min-w-0 flex-1">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
@@ -390,9 +407,14 @@ function QuickSell({
       ) : null}
 
       {tiles.length === 0 ? (
-        <p className="py-12 text-center text-sm text-muted-foreground">
-          {t("business.noProductsMatch")}
-        </p>
+        <EmptyState
+          title={t("business.noProductsMatch")}
+          action={
+            <Button type="button" variant="outline" onClick={() => setQuery("")}>
+              {t("business.sellClearSearch")}
+            </Button>
+          }
+        />
       ) : (
         <ul className="grid grid-cols-2 gap-2 pt-1 sm:grid-cols-3 lg:grid-cols-5">
           {tiles.map((product) => {
@@ -404,13 +426,13 @@ function QuickSell({
                   type="button"
                   onClick={(event) => handleTileTap(product, event.timeStamp)}
                   className={cn(
-                    "flex h-full min-h-24 w-full touch-manipulation flex-col justify-between rounded-xl border bg-card p-3 text-left transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "flex h-full min-h-24 w-full touch-manipulation flex-col justify-between rounded-xl border p-3 text-left transition-transform duration-100 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     quantity > 0
                       ? house
                         ? "border-warning ring-1 ring-warning"
                         : "border-primary ring-1 ring-primary"
                       : "border-border",
-                    out && "opacity-50"
+                    out ? "bg-muted text-muted-foreground" : "bg-card"
                   )}
                 >
                   <span
@@ -432,7 +454,13 @@ function QuickSell({
                         {fmt(Number(product.sale_price))}
                       </span>
                     )}
-                    <span className="truncate text-xs tabular-nums text-muted-foreground">
+                    <span
+                      className={cn(
+                        "truncate text-xs tabular-nums text-muted-foreground",
+                        quantity > 0 && "max-[359px]:hidden",
+                        out && "font-medium"
+                      )}
+                    >
                       {out
                         ? t("business.outOfStock")
                         : t("business.sellStock", { stock: product.stock })}
@@ -522,7 +550,7 @@ function QuickSell({
               {t(house ? "business.sellModeHouse" : "business.sellReviewTitle")}
             </SheetTitle>
             <SheetDescription>
-              {house ? t("business.houseReviewHint") : countLabel}
+              {house ? t("business.houseReviewHint") : countOf(lines.length)}
             </SheetDescription>
           </SheetHeader>
 
@@ -578,27 +606,16 @@ function QuickSell({
               </ul>
               <SheetFooter className="mt-0 shrink-0 border-t border-border">
                 {house ? null : (
-                  <div
-                    role="group"
-                    aria-label={t("business.paymentMethod")}
-                    className="grid grid-cols-2 gap-2"
-                  >
-                    {(["cash", "transfer"] as const).map((method) => (
-                      <Button
-                        key={method}
-                        type="button"
-                        variant={paymentMethod === method ? "secondary" : "outline"}
-                        aria-pressed={paymentMethod === method}
-                        className={cn(
-                          "h-11",
-                          paymentMethod === method && "ring-1 ring-primary"
-                        )}
-                        onClick={() => setPaymentMethod(method)}
-                      >
-                        {t(method === "cash" ? "business.paymentCash" : "business.paymentTransfer")}
-                      </Button>
-                    ))}
-                  </div>
+                  <SegmentedControl
+                    className="flex md:w-fit"
+                    label={t("business.paysWith")}
+                    value={paymentMethod}
+                    onChange={setPaymentMethod}
+                    options={[
+                      { value: "cash", label: t("business.paymentCash") },
+                      { value: "transfer", label: t("business.paymentTransfer") },
+                    ]}
+                  />
                 )}
                 <Button
                   type="button"
@@ -607,18 +624,22 @@ function QuickSell({
                   onClick={() => void handleConfirm()}
                 >
                   {saving ? (
-                    <PendingLabel label={t("common.saving")} spinnerClassName="size-4" />
+                    <PendingLabel
+                      label={
+                        house ? t("common.saving") : t("business.charging", { total: fmt(total) })
+                      }
+                    />
                   ) : house ? (
                     t("business.houseConfirm")
                   ) : (
                     `${t("business.sellCharge")} ${fmt(total)}`
                   )}
                 </Button>
-                <div className="flex gap-2">
+                <div className="flex justify-between gap-1">
                   <Button
                     type="button"
                     variant="ghost"
-                    className="h-11 flex-1 text-destructive"
+                    className="h-11 shrink-0 px-2 text-destructive"
                     disabled={saving}
                     onClick={handleCancel}
                   >
@@ -628,7 +649,7 @@ function QuickSell({
                     <Button
                       type="button"
                       variant="ghost"
-                      className="h-11 flex-1"
+                      className="h-11 min-w-0 flex-1 px-2"
                       disabled={saving}
                       onClick={() => {
                         setReviewOpen(false);

@@ -88,7 +88,7 @@ export function MobilePickerSheet({
           <Button
             type="button"
             variant="ghost"
-            size="icon-sm"
+            size="icon"
             onClick={onClose}
             aria-label={closeLabel}
           >

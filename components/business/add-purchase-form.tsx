@@ -21,11 +21,12 @@ import {
 } from "@/components/business/purchase-line-fields";
 import { RepeatedPurchaseNotice } from "@/components/business/repeated-purchase-notice";
 import { ProductPicker } from "@/components/business/product-picker";
-import { toDatetimeLocalValue } from "@/components/business/add-sale-form";
-import { Button } from "@/components/ui/button";
+import { isoFromDatetimeLocal, toDatetimeLocalValue } from "@/components/business/add-sale-form";
+import { FormField, MoreFields } from "@/components/business/sheet-form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MoneyInput, moneyInputToNumber } from "@/components/ui/money-input";
+import { SegmentedControl } from "@/components/ui/segmented";
 import { NativeSelect } from "@/components/ui/select-native";
 import { Textarea } from "@/components/ui/textarea";
 import { useHardwareBarcodeScan } from "@/hooks/useHardwareBarcodeScan";
@@ -45,6 +46,7 @@ import { multiplyMoney, sumMoney } from "@/lib/money";
 import { findProductByCode } from "@/lib/product-search";
 import { packQuantity, rememberPacks, unitCostFromTotal } from "@/lib/purchase-packs";
 import type { RecentPurchase } from "@/lib/repeated-purchase";
+import { UserMessage } from "@/lib/rpc-error-messages";
 import { validateQuantity } from "@/lib/uom";
 
 const WARNING_GUARD_MS = 700;
@@ -88,7 +90,7 @@ function buildPurchaseLineItems(
   for (const row of lines) {
     if (!row.product_id) continue;
     const pr = productById.get(row.product_id);
-    if (!pr) throw new Error(t("business.errorPickProduct"));
+    if (!pr) throw new UserMessage(t("business.errorPickProduct"));
     const cost = moneyInputToNumber(row.unit_cost);
     let qty = Number(row.quantity) || 0;
     let unit = cost;
@@ -98,7 +100,7 @@ function buildPurchaseLineItems(
       unit = unitCostFromTotal(line_total, qty);
     }
     if (!validateQuantity(qty, pr.unit_of_measure)) {
-      throw new Error(t("business.errorQtyInvalid"));
+      throw new UserMessage(t("business.errorQtyInvalid"));
     }
     items.push({
       product_id: row.product_id,
@@ -108,7 +110,7 @@ function buildPurchaseLineItems(
       line_total,
     });
   }
-  if (items.length === 0) throw new Error(t("business.errorAddLine"));
+  if (items.length === 0) throw new UserMessage(t("business.errorAddLine"));
   return items;
 }
 
@@ -275,6 +277,10 @@ export function AddPurchaseForm({ products, suppliers, onSubmit, findRepeated, o
 
   async function handleSubmit() {
     if (busy) return;
+    if (!navigator.onLine) {
+      toast.offline();
+      return;
+    }
     const missing = lines.find((r) => r.product_id && r.pack !== null && !(Number(r.pack) > 0));
     if (missing) {
       setMissingPackKey(missing.key);
@@ -292,15 +298,15 @@ export function AddPurchaseForm({ products, suppliers, onSubmit, findRepeated, o
         if (collectionMode === "partial") {
           const paid = moneyInputToNumber(partialAmount);
           if (paid <= 0 || paid > totalPreview) {
-            throw new Error(t("business.errorPaymentAmount"));
+            throw new UserMessage(t("business.errorPaymentAmount"));
           }
         }
         if (collectionMode !== "full" && !supplierId) {
-          throw new Error(t("business.supplierRequiredForCredit"));
+          throw new UserMessage(t("business.supplierRequiredForCredit"));
         }
       }
 
-      const date = new Date(dateLocal).toISOString();
+      const date = isoFromDatetimeLocal(dateLocal);
       if (!repeated) {
         setChecking(true);
         const found = await findRepeated({
@@ -331,7 +337,7 @@ export function AddPurchaseForm({ products, suppliers, onSubmit, findRepeated, o
       });
       rememberPacks(lines);
     } catch (err) {
-      toast.errorFrom(err);
+      toast.errorFrom(err, "save", { reviewHref: "/dashboard/business/purchases" });
     }
   }
 
@@ -339,24 +345,16 @@ export function AddPurchaseForm({ products, suppliers, onSubmit, findRepeated, o
     <div className="grid gap-4 sm:grid-cols-2">
       <div className="space-y-3 sm:col-span-2">
         <Label>{t("business.purchaseReceiptMode")}</Label>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant={receiptMode === "pending" ? "secondary" : "outline"}
-            onClick={() => setReceiptMode("pending")}
-          >
-            {t("business.purchaseModePending")}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={receiptMode === "received" ? "secondary" : "outline"}
-            onClick={() => setReceiptMode("received")}
-          >
-            {t("business.purchaseModeReceiveNow")}
-          </Button>
-        </div>
+        <SegmentedControl
+          className="flex md:w-fit"
+          label={t("business.purchaseReceiptMode")}
+          value={receiptMode}
+          onChange={setReceiptMode}
+          options={[
+            { value: "received", label: t("business.purchaseModeReceiveNow") },
+            { value: "pending", label: t("business.purchaseModePending") },
+          ]}
+        />
         {receiptMode === "pending" ? (
           <p className="text-sm text-muted-foreground">{t("business.purchasePendingHint")}</p>
         ) : null}
@@ -376,24 +374,7 @@ export function AddPurchaseForm({ products, suppliers, onSubmit, findRepeated, o
           emptyLabel={t("business.noSupplier")}
           searchPlaceholder={t("business.searchSuppliers")}
           noMatchLabel={t("business.noSuppliersMatch")}
-          className="h-11 text-base sm:h-10"
-        />
-      </div>
-
-      <div className="space-y-2">
-        <Label htmlFor="po-date">
-          {receiptMode === "pending" ? t("business.orderDate") : t("business.date")}
-        </Label>
-        <Input
-          id="po-date"
-          type="datetime-local"
-          value={dateLocal}
-          onChange={(e) => {
-            setRepeated(null);
-            setDateLocal(e.target.value);
-          }}
-          required
-          className="h-11 text-base sm:h-10"
+          className="h-11 text-base"
         />
       </div>
 
@@ -405,7 +386,7 @@ export function AddPurchaseForm({ products, suppliers, onSubmit, findRepeated, o
             type="datetime-local"
             value={expectedAtLocal}
             onChange={(e) => setExpectedAtLocal(e.target.value)}
-            className="h-11 text-base sm:h-10"
+            className="h-11 text-base"
           />
         </div>
       ) : null}
@@ -418,7 +399,7 @@ export function AddPurchaseForm({ products, suppliers, onSubmit, findRepeated, o
               id="po-payment-method"
               value={paymentMethod}
               onChange={(e) => setPaymentMethod(e.target.value as PurchasePaymentMethod)}
-              className="h-11 text-base sm:h-10"
+              className="h-11 text-base"
             >
               <option value="cash">{t("business.paymentCash")}</option>
               <option value="transfer">{t("business.paymentTransfer")}</option>
@@ -428,23 +409,17 @@ export function AddPurchaseForm({ products, suppliers, onSubmit, findRepeated, o
 
           <div className="space-y-3 sm:col-span-2">
             <Label>{t("business.paymentMode")}</Label>
-            <div className="flex flex-wrap gap-2">
-              {(["full", "partial", "credit"] as PurchaseCollectionMode[]).map((mode) => (
-                <Button
-                  key={mode}
-                  type="button"
-                  size="sm"
-                  variant={collectionMode === mode ? "secondary" : "outline"}
-                  onClick={() => setCollectionMode(mode)}
-                >
-                  {mode === "full"
-                    ? t("business.collectionFull")
-                    : mode === "partial"
-                      ? t("business.collectionPartial")
-                      : t("business.collectionCredit")}
-                </Button>
-              ))}
-            </div>
+            <SegmentedControl
+              className="flex md:w-fit"
+              label={t("business.paymentMode")}
+              value={collectionMode}
+              onChange={setCollectionMode}
+              options={[
+                { value: "full", label: t("business.purchasePaidFull") },
+                { value: "partial", label: t("business.purchasePaidPartial") },
+                { value: "credit", label: t("business.purchasePaidNothing") },
+              ]}
+            />
             {collectionMode === "partial" ? (
               <div className="space-y-2">
                 <Label htmlFor="po-partial-amount">{t("business.amountPaidToday")}</Label>
@@ -460,7 +435,7 @@ export function AddPurchaseForm({ products, suppliers, onSubmit, findRepeated, o
               <p className="text-sm text-muted-foreground">{t("business.creditPurchaseHint")}</p>
             ) : null}
             {collectionMode !== "full" && !supplierId ? (
-              <p className="text-sm text-amber-600 dark:text-amber-400">
+              <p className="text-sm font-medium">
                 {t("business.supplierRequiredForCredit")}
               </p>
             ) : null}
@@ -468,36 +443,43 @@ export function AddPurchaseForm({ products, suppliers, onSubmit, findRepeated, o
         </>
       ) : null}
 
-      <div className="space-y-2">
-        <Label htmlFor="po-fees">{t("business.feesAmount")}</Label>
-        <MoneyInput
-          id="po-fees"
-          className="h-11 text-base sm:h-10"
-          value={feesAmount}
-          onChange={setFeesAmount}
-        />
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="po-fees-notes">{t("business.feesNotes")}</Label>
-        <Input
-          id="po-fees-notes"
-          value={feesNotes}
-          onChange={(e) => setFeesNotes(e.target.value)}
-          placeholder={t("business.feesNotesPlaceholder")}
-          className="h-11 text-base sm:h-10"
-        />
-      </div>
-
-      <div className="space-y-2 sm:col-span-2">
-        <Label htmlFor="po-notes">{t("business.notes")}</Label>
-        <Textarea
-          id="po-notes"
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          placeholder={t("business.purchaseNotesPlaceholder")}
-          rows={3}
-          className="min-h-[5rem] resize-y text-base"
-        />
+      <div className="sm:col-span-2">
+        <MoreFields label={t("business.purchaseMore")}>
+          <FormField
+            id="po-date"
+            label={receiptMode === "pending" ? t("business.orderDate") : t("business.date")}
+          >
+            <Input
+              id="po-date"
+              type="datetime-local"
+              value={dateLocal}
+              onChange={(e) => {
+                setRepeated(null);
+                setDateLocal(e.target.value);
+              }}
+            />
+          </FormField>
+          <FormField id="po-fees" label={t("business.feesAmount")}>
+            <MoneyInput id="po-fees" value={feesAmount} onChange={setFeesAmount} />
+          </FormField>
+          <FormField id="po-fees-notes" label={t("business.feesNotes")}>
+            <Input
+              id="po-fees-notes"
+              value={feesNotes}
+              onChange={(e) => setFeesNotes(e.target.value)}
+              placeholder={t("business.feesNotesPlaceholder")}
+            />
+          </FormField>
+          <FormField id="po-notes" label={t("business.notes")}>
+            <Textarea
+              id="po-notes"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder={t("business.purchaseNotesPlaceholder")}
+              rows={2}
+            />
+          </FormField>
+        </MoreFields>
       </div>
     </div>
   );
@@ -507,7 +489,6 @@ export function AddPurchaseForm({ products, suppliers, onSubmit, findRepeated, o
       <DocumentLineList
         hint={scannerOpen ? undefined : t("business.scanReady")}
         addLabel={t("business.addPurchaseItem")}
-        quietAdd
         onAdd={addLine}
         scanLabel={t("business.scanBarcode")}
         onScan={scannerOpen ? undefined : () => setScannerOpen(true)}
@@ -590,7 +571,6 @@ export function AddPurchaseForm({ products, suppliers, onSubmit, findRepeated, o
       backHref="/dashboard/business/purchases"
       backLabel={t("business.backToPurchases")}
       title={t("business.newPurchaseTitle")}
-      description={t("business.newPurchaseDescription")}
       detailsTitle={t("business.documentDetails")}
       detailsContent={detailsContent}
       linesTitle={t("business.purchaseItemsTitle")}
@@ -613,7 +593,6 @@ export function AddPurchaseForm({ products, suppliers, onSubmit, findRepeated, o
           ? t("business.savePurchaseAgain")
           : `${t("business.savePurchaseShort")} ${fmt(totalPreview)}`
       }
-      savingLabel={t("common.saving")}
       isSubmitting={busy}
       onCancel={onCancel}
       onSubmit={() => void handleSubmit()}

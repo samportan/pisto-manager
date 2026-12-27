@@ -19,7 +19,7 @@ function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-header"
-      className={cn("flex flex-col gap-1 p-4 pb-2", className)}
+      className={cn("flex flex-col gap-1 p-4 pb-3", className)}
       {...props}
     />
   );

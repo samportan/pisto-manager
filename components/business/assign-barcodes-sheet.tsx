@@ -141,7 +141,7 @@ export function AssignBarcodesSheet({
           <SheetHeader className="border-b border-border px-4 py-4 text-left">
             <SheetTitle>{t("business.assignBarcodesTitle")}</SheetTitle>
             <SheetDescription>{t("business.assignBarcodesDescription")}</SheetDescription>
-            <p className="pt-1 text-xs text-muted-foreground">
+            <p className="pt-1 text-sm text-muted-foreground">
               {t("business.assignBarcodesProgress", {
                 missing: String(withoutBarcode.length),
                 done: String(doneCount),
@@ -162,12 +162,12 @@ export function AssignBarcodesSheet({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder={t("business.searchProducts")}
-                  className="h-11 pl-9 text-base sm:h-10"
+                  className="pl-9"
                 />
               </div>
 
               {selected ? (
-                <div className="rounded-xl border border-border bg-muted/30 p-3">
+                <div className="rounded-xl border border-border bg-card p-3">
                   <p className="text-xs text-muted-foreground">
                     {t("business.assignBarcodeSelected")}
                   </p>
@@ -175,7 +175,7 @@ export function AssignBarcodesSheet({
                   <div className="mt-3 flex gap-2">
                     <Button
                       type="button"
-                      className="h-11 flex-1 gap-1.5 touch-manipulation"
+                      className="h-11 flex-1 gap-1.5"
                       disabled={isAssigning}
                       onClick={() => setScannerOpen(true)}
                     >
@@ -191,14 +191,14 @@ export function AssignBarcodesSheet({
                     <Button
                       type="button"
                       variant="outline"
-                      className="h-11 touch-manipulation"
+                      className="h-11"
                       disabled={isAssigning}
                       onClick={() => setSelectedId(null)}
                     >
                       {t("common.cancel")}
                     </Button>
                   </div>
-                  <p className="mt-2 text-xs text-muted-foreground">
+                  <p className="mt-2 text-sm text-muted-foreground">
                     {t("business.assignBarcodeScanHint")}
                   </p>
                 </div>
@@ -225,19 +225,14 @@ export function AssignBarcodesSheet({
                       onClick={() => setSelectedId(p.id)}
                       className={cn(
                         "flex min-h-12 w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-muted",
-                        selectedId === p.id && "bg-secondary/20 ring-1 ring-secondary/40"
+                        selectedId === p.id && "bg-muted font-medium"
                       )}
                     >
                       <span className="min-w-0">
                         <span className="block truncate font-medium">{p.name}</span>
-                        {p.sku ? (
-                          <span className="block truncate text-xs text-muted-foreground tabular-nums">
-                            {t("business.sku")} {p.sku}
-                          </span>
-                        ) : null}
                       </span>
                       <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                        {p.stock}
+                        {t("business.sellStock", { stock: p.stock })}
                       </span>
                     </button>
                   </li>

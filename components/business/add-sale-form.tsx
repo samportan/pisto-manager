@@ -15,10 +15,11 @@ import {
   LineQty,
 } from "@/components/business/document-lines";
 import { ProductPicker } from "@/components/business/product-picker";
-import { Button } from "@/components/ui/button";
+import { CheckLine, FormField, MoreFields } from "@/components/business/sheet-form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MoneyInput, moneyInputToNumber } from "@/components/ui/money-input";
+import { SegmentedControl } from "@/components/ui/segmented";
 import { NativeSelect } from "@/components/ui/select-native";
 import { Textarea } from "@/components/ui/textarea";
 import { useHardwareBarcodeScan } from "@/hooks/useHardwareBarcodeScan";
@@ -40,10 +41,18 @@ import {
 } from "@/lib/money";
 import { findProductByCode } from "@/lib/product-search";
 import { sumQuantitiesByProduct } from "@/lib/stock";
+import { UserMessage } from "@/lib/rpc-error-messages";
 import { isDecimalUom, validateQuantity } from "@/lib/uom";
+
 export function toDatetimeLocalValue(d: Date) {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** An emptied date means now, instead of a form that refuses to save without saying why. */
+export function isoFromDatetimeLocal(value: string): string {
+  const date = new Date(value);
+  return (Number.isNaN(date.getTime()) ? new Date() : date).toISOString();
 }
 
 type Line = { key: string; product_id: string; quantity: string; unit_price: string };
@@ -240,6 +249,10 @@ export function AddSaleForm({
   );
 
   async function handleSubmit() {
+    if (!navigator.onLine) {
+      toast.offline();
+      return;
+    }
     const items: SaleLineInput[] = [];
     try {
       for (const row of lines) {
@@ -247,9 +260,9 @@ export function AddSaleForm({
         const qty = Number(row.quantity) || 0;
         const unit = moneyInputToNumber(row.unit_price);
         const pr = productById.get(row.product_id);
-        if (!pr) throw new Error(t("business.errorPickProduct"));
+        if (!pr) throw new UserMessage(t("business.errorPickProduct"));
         if (!validateQuantity(qty, pr.unit_of_measure)) {
-          throw new Error(t("business.errorQtyInvalid"));
+          throw new UserMessage(t("business.errorQtyInvalid"));
         }
         const line_total = multiplyMoney(qty, unit);
         items.push({
@@ -259,25 +272,25 @@ export function AddSaleForm({
           line_total,
         });
       }
-      if (items.length === 0) throw new Error(t("business.errorAddLine"));
+      if (items.length === 0) throw new UserMessage(t("business.errorAddLine"));
 
       // The same product may be on several lines: stock has to cover the total.
       for (const [productId, requested] of sumQuantitiesByProduct(items)) {
         const pr = productById.get(productId);
         if (pr && Number(pr.stock) < requested) {
-          throw new Error(
+          throw new UserMessage(
             t("business.errorInsufficientStock", { name: pr.name, stock: String(pr.stock) })
           );
         }
       }
 
       if (collectionMode !== "full" && !customerId) {
-        throw new Error(t("business.errorCustomerRequiredCredit"));
+        throw new UserMessage(t("business.errorCustomerRequiredCredit"));
       }
       if (collectionMode === "partial") {
         const partial = moneyInputToNumber(partialAmount);
         if (partial <= 0 || partial >= totalPreview) {
-          throw new Error(t("business.errorPartialAmount"));
+          throw new UserMessage(t("business.errorPartialAmount"));
         }
       }
 
@@ -290,7 +303,7 @@ export function AddSaleForm({
 
       await onSubmit({
         customer_id: customerId || null,
-        date: new Date(dateLocal).toISOString(),
+        date: isoFromDatetimeLocal(dateLocal),
         notes: notes.trim() || null,
         payment_method: paymentMethod,
         apply_card_surcharge: paymentMethod === "card" && applyCardSurcharge,
@@ -298,7 +311,7 @@ export function AddSaleForm({
         items,
       });
     } catch (err) {
-      toast.errorFrom(err);
+      toast.errorFrom(err, "save", { reviewHref: "/dashboard/business/sales" });
     }
   }
 
@@ -315,16 +328,16 @@ export function AddSaleForm({
           emptyLabel={t("business.walkInNoCustomer")}
           searchPlaceholder={t("business.searchCustomers")}
           noMatchLabel={t("business.noCustomersMatch")}
-          className="h-11 text-base sm:h-10"
+          className="h-11 text-base"
         />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="sale-payment">{t("business.paymentMethod")}</Label>
+        <Label htmlFor="sale-payment">{t("business.paysWith")}</Label>
         <NativeSelect
           id="sale-payment"
           value={paymentMethod}
           onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-          className="h-11 text-base sm:h-10"
+          className="h-11 text-base"
           required
         >
           <option value="cash">{t("business.paymentCash")}</option>
@@ -332,56 +345,32 @@ export function AddSaleForm({
           <option value="transfer">{t("business.paymentTransfer")}</option>
         </NativeSelect>
       </div>
-      <div className="space-y-2">
-        <Label htmlFor="sale-date">{t("business.date")}</Label>
-        <Input
-          id="sale-date"
-          type="datetime-local"
-          value={dateLocal}
-          onChange={(e) => setDateLocal(e.target.value)}
-          required
-          className="h-11 text-base sm:h-10"
-        />
-      </div>
-
       {paymentMethod === "card" ? (
-        <div className="space-y-3 rounded-xl border border-border bg-muted/30 p-4 sm:col-span-2">
-          <div className="flex items-center justify-between gap-2 text-sm">
-            <span className="font-medium">{t("business.cardSurcharge")}</span>
-            <span className="tabular-nums text-base font-semibold">{fmt(cardSurchargePreview)}</span>
-          </div>
-          <p className="text-xs text-muted-foreground">{t("business.cardSurchargeNotifyHint")}</p>
-          <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-border bg-background p-3">
-            <input
-              type="checkbox"
-              className="mt-0.5 size-4 shrink-0 accent-primary"
-              checked={applyCardSurcharge}
-              onChange={(e) => setApplyCardSurcharge(e.target.checked)}
-            />
-            <span className="text-sm leading-snug">{t("business.applyCardSurcharge")}</span>
-          </label>
+        <div className="sm:col-span-2">
+          <CheckLine checked={applyCardSurcharge} onChange={setApplyCardSurcharge}>
+            <span>
+              {t("business.applyCardSurcharge", { amount: fmt(cardSurchargePreview) })}
+            </span>
+          </CheckLine>
+          <p className="text-sm text-muted-foreground">
+            {t("business.cardSurchargeNotifyHint")}
+          </p>
         </div>
       ) : null}
 
       <div className="space-y-3 sm:col-span-2">
         <Label>{t("business.collectionMode")}</Label>
-        <div className="flex flex-wrap gap-2">
-          {(["full", "partial", "credit"] as CollectionMode[]).map((mode) => (
-            <Button
-              key={mode}
-              type="button"
-              size="sm"
-              variant={collectionMode === mode ? "secondary" : "outline"}
-              onClick={() => setCollectionMode(mode)}
-            >
-              {mode === "full"
-                ? t("business.collectionFull")
-                : mode === "partial"
-                  ? t("business.collectionPartial")
-                  : t("business.collectionCredit")}
-            </Button>
-          ))}
-        </div>
+        <SegmentedControl
+          className="flex md:w-fit"
+          label={t("business.collectionMode")}
+          value={collectionMode}
+          onChange={setCollectionMode}
+          options={[
+            { value: "full", label: t("business.collectionFull") },
+            { value: "partial", label: t("business.collectionPartial") },
+            { value: "credit", label: t("business.collectionCredit") },
+          ]}
+        />
         {collectionMode === "partial" ? (
           <div className="space-y-2">
             <Label htmlFor="sale-partial-amount">{t("business.amountPaidToday")}</Label>
@@ -397,22 +386,32 @@ export function AddSaleForm({
           <p className="text-sm text-muted-foreground">{t("business.creditSaleHint")}</p>
         ) : null}
         {collectionMode !== "full" && !customerId ? (
-          <p className="text-sm text-amber-600 dark:text-amber-400">
+          <p className="text-sm font-medium">
             {t("business.customerRequiredForCredit")}
           </p>
         ) : null}
       </div>
 
-      <div className="space-y-2 sm:col-span-2">
-        <Label htmlFor="sale-notes">{t("business.notes")}</Label>
-        <Textarea
-          id="sale-notes"
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          placeholder={t("business.saleNotesPlaceholder")}
-          rows={3}
-          className="min-h-[5rem] resize-y text-base"
-        />
+      <div className="sm:col-span-2">
+        <MoreFields label={t("business.saleMore")}>
+          <FormField id="sale-date" label={t("business.date")}>
+            <Input
+              id="sale-date"
+              type="datetime-local"
+              value={dateLocal}
+              onChange={(e) => setDateLocal(e.target.value)}
+            />
+          </FormField>
+          <FormField id="sale-notes" label={t("business.notes")}>
+            <Textarea
+              id="sale-notes"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder={t("business.saleNotesPlaceholder")}
+              rows={2}
+            />
+          </FormField>
+        </MoreFields>
       </div>
     </div>
   );
@@ -480,7 +479,7 @@ export function AddSaleForm({
                   step={qtyProps.step}
                   min={qtyProps.min}
                   inputMode={qtyProps.inputMode}
-                  suffix={pr ? t(`business.uom.${pr.unit_of_measure}`) : undefined}
+                  suffix={pr ? t(`business.uomMany.${pr.unit_of_measure}`) : undefined}
                   decreaseLabel={`${t("business.qty")} −`}
                   increaseLabel={`${t("business.qty")} +`}
                 />
@@ -525,7 +524,7 @@ export function AddSaleForm({
           </div>
           <div className="flex items-center justify-between gap-2 border-t border-border pt-2">
             <span className="font-medium">{t("business.balanceDue")}</span>
-            <span className="tabular-nums font-semibold text-warning">
+            <span className="tabular-nums font-semibold">
               {fmt(balanceDuePreview)}
             </span>
           </div>
@@ -539,7 +538,6 @@ export function AddSaleForm({
       backHref="/dashboard/business/sales"
       backLabel={t("business.backToSales")}
       title={t("business.newSaleTitle")}
-      description={t("business.newSaleDescription")}
       detailsTitle={t("business.documentDetails")}
       detailsContent={detailsContent}
       linesTitle={t("business.lineItems")}
@@ -550,7 +548,8 @@ export function AddSaleForm({
       summaryTitle={t("business.summary")}
       cancelLabel={t("common.cancel")}
       submitLabel={t("business.saveSale")}
-      savingLabel={t("common.saving")}
+      barSubmitLabel={`${t("business.savePurchaseShort")} ${fmt(totalPreview)}`}
+      detailsFirst={!!initialItems?.length}
       isSubmitting={isSubmitting}
       onCancel={onCancel}
       onSubmit={() => void handleSubmit()}

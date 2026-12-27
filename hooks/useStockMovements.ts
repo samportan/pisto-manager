@@ -22,7 +22,9 @@ export function useStockMovements(productId: string | null) {
 
   return {
     movements: query.data ?? [],
-    isLoading: query.isLoading,
+    isLoading: query.isPending && query.fetchStatus !== "idle",
+    error: query.data ? null : query.error,
+    refetch: query.refetch,
   };
 }
 
@@ -41,11 +43,11 @@ export function useStockAdjustment() {
       if (!orgId) throw new Error("Must select a business organization.");
       return createStockAdjustment({ ...args, organization_id: orgId });
     },
-    onSuccess: async (_data, vars) => {
+    onSuccess: (_data, vars) => {
       void queryClient.invalidateQueries({
         queryKey: stockMovementKeys.byProduct(vars.product_id),
       });
-      await refreshStockQueries(queryClient, orgId);
+      refreshStockQueries(queryClient, orgId);
     },
   });
 

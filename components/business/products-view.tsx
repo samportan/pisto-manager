@@ -2,27 +2,30 @@
 
 import * as React from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Plus, Pencil, ScanBarcode, Search, Trash2 } from "lucide-react";
+import { ScanBarcode } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 
-import { AddProductSheet } from "@/components/business/add-product-sheet";
 import { AssignBarcodesSheet } from "@/components/business/assign-barcodes-sheet";
-import { EditProductSheet } from "@/components/business/edit-product-sheet";
-import { ExportExcelButton } from "@/components/business/export-excel-button";
-import { PageHeader } from "@/components/business/page-header";
 import { DataTable } from "@/components/business/data-table";
-import { Badge } from "@/components/ui/badge";
+import { ExportExcelButton } from "@/components/business/export-excel-button";
+import { FilterToggle, ListFilterBar } from "@/components/business/list-filter-bar";
+import { ListPage } from "@/components/business/list-page";
+import { ProductSheet } from "@/components/business/product-sheet";
 import { Button } from "@/components/ui/button";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { Input } from "@/components/ui/input";
+import { EmptyState } from "@/components/ui/load-state";
 import { useActiveOrganization } from "@/hooks/useActiveOrganization";
+import { useAppToast } from "@/hooks/useAppToast";
 import { useProducts } from "@/hooks/useProducts";
 import { useT } from "@/hooks/useTranslations";
-import { useAppToast } from "@/hooks/useAppToast";
 import { normalizeProductCode } from "@/lib/barcode/normalize";
-import { formatMoneyDisplay } from "@/lib/format-money";
-import { buildProductsWorkbook, downloadWorkbook, todayFilename } from "@/lib/export/business-exports";
 import type { Product } from "@/lib/db/products";
+import {
+  buildProductsWorkbook,
+  downloadWorkbook,
+  todayFilename,
+} from "@/lib/export/business-exports";
+import { formatMoneyDisplay } from "@/lib/format-money";
+import { matchesSearch } from "@/lib/search";
 import { isLowStock, isOutOfStock, stockReasonLabels, stockUrgency } from "@/lib/stock";
 import { cn } from "@/lib/utils";
 
@@ -30,47 +33,64 @@ function hasBarcode(p: Product): boolean {
   return Boolean(normalizeProductCode(p.barcode ?? ""));
 }
 
-export function ProductsView({ embedded = false }: { embedded?: boolean }) {
+export function ProductsView({ switcher }: { switcher?: React.ReactNode }) {
   const { t, intlLocale, currency } = useT();
   const toast = useAppToast();
   const searchParams = useSearchParams();
   const { activeOrgId } = useActiveOrganization();
-  const fmt = (v: number) => formatMoneyDisplay(v, { currency, locale: intlLocale });
-  const { products, createProduct, updateProduct, deleteProduct, isCreating, isUpdating, isDeleting, isLoading } =
-    useProducts({ fresh: true });
+  const fmt = React.useCallback(
+    (v: number) => formatMoneyDisplay(v, { currency, locale: intlLocale }),
+    [currency, intlLocale]
+  );
+  const {
+    products,
+    createProduct,
+    updateProduct,
+    deleteProduct,
+    restoreProduct,
+    isCreating,
+    isUpdating,
+    isLoading,
+    error,
+    refetch,
+  } = useProducts({ fresh: true });
+
   const [sheetOpen, setSheetOpen] = React.useState(false);
+  const [editingId, setEditingId] = React.useState<string | null>(null);
   const [assignOpen, setAssignOpen] = React.useState(false);
-  const [editProduct, setEditProduct] = React.useState<Product | null>(null);
   const [search, setSearch] = React.useState("");
   const [lowStockOnly, setLowStockOnly] = React.useState(
     () => searchParams.get("stock") === "low"
   );
   const [missingBarcodeOnly, setMissingBarcodeOnly] = React.useState(false);
-  const [deleteId, setDeleteId] = React.useState<string | null>(null);
   const [exporting, setExporting] = React.useState(false);
 
-  React.useEffect(() => {
-    if (searchParams.get("stock") === "low") {
-      setLowStockOnly(true);
-    }
-  }, [searchParams]);
+  const editing = editingId ? (products.find((p) => p.id === editingId) ?? null) : null;
+  const missingBarcodeCount = products.filter((p) => !hasBarcode(p)).length;
+  const lowStockCount = products.filter(isLowStock).length;
 
-  const missingBarcodeCount = React.useMemo(
-    () => products.filter((p) => !hasBarcode(p)).length,
-    [products]
+  const data = React.useMemo(() => {
+    const found = products.filter(
+      (p) =>
+        (!lowStockOnly || isLowStock(p)) &&
+        (!missingBarcodeOnly || !hasBarcode(p)) &&
+        matchesSearch(search, p.name, p.sku, p.barcode)
+    );
+    if (!lowStockOnly) return found;
+    return found.sort(
+      (a, b) => stockUrgency(a) - stockUrgency(b) || a.name.localeCompare(b.name)
+    );
+  }, [products, lowStockOnly, missingBarcodeOnly, search]);
+
+  const stockWords = React.useCallback(
+    (p: Product) =>
+      isOutOfStock(p)
+        ? t("business.outOfStock")
+        : isLowStock(p)
+          ? t("business.leftCount", { count: p.stock })
+          : t("business.sellStock", { stock: p.stock }),
+    [t]
   );
-
-  const tableData = React.useMemo(() => {
-    let filtered = products;
-    if (lowStockOnly) filtered = filtered.filter(isLowStock);
-    if (missingBarcodeOnly) filtered = filtered.filter((p) => !hasBarcode(p));
-    if (!lowStockOnly) return filtered;
-    return filtered.slice().sort((a, b) => {
-      const urgencyDiff = stockUrgency(a) - stockUrgency(b);
-      if (urgencyDiff !== 0) return urgencyDiff;
-      return a.name.localeCompare(b.name);
-    });
-  }, [products, lowStockOnly, missingBarcodeOnly]);
 
   const columns = React.useMemo<ColumnDef<Product>[]>(
     () => [
@@ -78,245 +98,228 @@ export function ProductsView({ embedded = false }: { embedded?: boolean }) {
         accessorKey: "name",
         header: t("business.product"),
         cell: ({ row }) => (
-          <div>
-            <p className="font-medium">{row.original.name}</p>
-            {row.original.sku ? (
-              <p className="text-xs text-muted-foreground tabular-nums">
-                {t("business.sku")} {row.original.sku}
-              </p>
+          <>
+            <span className="font-medium">{row.original.name}</span>
+            {!row.original.is_active ? (
+              <span className="block text-xs text-muted-foreground">{t("business.inactive")}</span>
             ) : null}
-            {row.original.barcode ? (
-              <p className="text-xs text-muted-foreground tabular-nums">
-                {t("business.barcode")} {row.original.barcode}
-              </p>
-            ) : (
-              <p className="text-xs text-amber-600 dark:text-amber-400">
-                {t("business.filterMissingBarcode")}
-              </p>
-            )}
-          </div>
+          </>
         ),
       },
       {
-        accessorKey: "sale_price",
-        header: t("business.sale"),
-        meta: { numeric: true },
+        accessorKey: "barcode",
+        header: t("business.barcode"),
+        enableSorting: false,
         cell: ({ row }) => (
-          <span className="tabular-nums">{fmt(Number(row.original.sale_price))}</span>
-        ),
-      },
-      {
-        accessorKey: "cost_price",
-        header: t("business.cost"),
-        meta: { numeric: true },
-        cell: ({ row }) => (
-          <span className="tabular-nums text-muted-foreground">
-            {fmt(Number(row.original.cost_price))}
+          <span className="text-muted-foreground">
+            {row.original.barcode || t("business.filterMissingBarcode")}
           </span>
         ),
       },
       {
-        accessorKey: "stock",
-        header: t("business.stock"),
-        cell: ({ row }) => {
-          const out = isOutOfStock(row.original);
-          const low = isLowStock(row.original);
-          return (
-            <div className="flex items-center gap-2">
-              <span className="tabular-nums font-medium">
-                {row.original.stock}{" "}
-                <span className="text-xs font-normal text-muted-foreground">
-                  {t(`business.uom.${row.original.unit_of_measure ?? "unit"}`)}
-                </span>
-              </span>
-              {out ? (
-                <Badge variant="destructive" className="text-[0.65rem]">
-                  {t("business.outOfStock")}
-                </Badge>
-              ) : low ? (
-                <Badge variant="destructive" className="text-[0.65rem]">
-                  {t("business.low")}
-                </Badge>
-              ) : null}
-            </div>
-          );
-        },
-      },
-      {
-        accessorKey: "is_active",
-        header: t("business.status"),
+        id: "cost_price",
+        accessorFn: (p) => Number(p.cost_price),
+        header: t("business.cost"),
+        meta: { numeric: true },
         cell: ({ row }) => (
-          <Badge variant={row.original.is_active ? "secondary" : "outline"}>
-            {row.original.is_active ? t("business.active") : t("business.inactive")}
-          </Badge>
+          <span className="text-muted-foreground">{fmt(Number(row.original.cost_price))}</span>
         ),
       },
       {
-        id: "actions",
-        header: "",
+        id: "sale_price",
+        accessorFn: (p) => Number(p.sale_price),
+        header: t("business.price"),
+        meta: { numeric: true },
         cell: ({ row }) => (
-          <div className="flex justify-end gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setEditProduct(row.original)}
-            >
-              <Pencil className="size-4" />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="text-destructive hover:text-destructive"
-              onClick={() => setDeleteId(row.original.id)}
-            >
-              <Trash2 className="size-4" />
-            </Button>
-          </div>
+          <span className="text-sm font-medium">{fmt(Number(row.original.sale_price))}</span>
+        ),
+      },
+      {
+        id: "stock",
+        accessorFn: (p) => Number(p.stock),
+        header: t("business.stock"),
+        meta: { numeric: true },
+        cell: ({ row }) => (
+          <span
+            className={cn(
+              isLowStock(row.original) && "font-medium",
+              isOutOfStock(row.original) && "text-destructive"
+            )}
+          >
+            {stockWords(row.original)}
+          </span>
         ),
       },
     ],
-    [fmt, t]
+    [fmt, stockWords, t]
   );
 
+  function remove(product: Product) {
+    void (async () => {
+      setSheetOpen(false);
+      try {
+        await deleteProduct(product.id);
+        toast.undo(
+          "toast.productDeleted",
+          () => {
+            restoreProduct(product.id).then(
+              () => toast.success("toast.restored"),
+              (err) => toast.errorFrom(err)
+            );
+          },
+          { name: product.name }
+        );
+      } catch (err) {
+        toast.errorFrom(err, "delete");
+      }
+    })();
+  }
+
+  function openNew() {
+    setEditingId(null);
+    setSheetOpen(true);
+  }
+
   return (
-    <div className="flex-1">
-      <div className={`mx-auto max-w-5xl px-4 sm:px-6 ${embedded ? "pb-8" : "py-8"}`}>
-        <PageHeader
-          title={t("business.productsTitle")}
-          description={t("business.productsSubtitle")}
-          actions={
-            <div className="flex flex-wrap gap-2">
-              <ExportExcelButton
-                label={t("business.downloadExcel")}
-                isExporting={exporting}
-                onExport={async () => {
-                  if (!activeOrgId) return;
-                  setExporting(true);
-                  try {
-                    const sheets = await buildProductsWorkbook(
-                      products,
-                      activeOrgId,
-                      {
-                        products: t("business.sheetProducts"),
-                        adjustments: t("business.sheetAdjustments"),
-                      },
-                      stockReasonLabels(t)
-                    );
-                    downloadWorkbook(sheets, todayFilename("productos"));
-                  } finally {
-                    setExporting(false);
-                  }
-                }}
-              />
-              {missingBarcodeCount > 0 ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="gap-1.5"
-                  onClick={() => setAssignOpen(true)}
-                >
-                  <ScanBarcode className="size-4" aria-hidden />
-                  {t("business.assignBarcodes")}
-                </Button>
-              ) : null}
-              <Button type="button" size="sm" className="gap-1.5" onClick={() => setSheetOpen(true)}>
-                <Plus className="size-4" aria-hidden />
-                {t("business.newProduct")}
-              </Button>
-            </div>
-          }
+    <ListPage
+      title={t("business.productsTitle")}
+      switcher={switcher}
+      primary={{ label: t("business.newProduct"), onClick: openNew }}
+      secondary={
+        <ExportExcelButton
+          isExporting={exporting}
+          onExport={async () => {
+            if (!activeOrgId) return;
+            setExporting(true);
+            try {
+              const sheets = await buildProductsWorkbook(
+                products,
+                activeOrgId,
+                {
+                  products: t("business.sheetProducts"),
+                  adjustments: t("business.sheetAdjustments"),
+                },
+                stockReasonLabels(t)
+              );
+              downloadWorkbook(sheets, todayFilename("productos"));
+            } finally {
+              setExporting(false);
+            }
+          }}
         />
-
-        <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="relative flex-1">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden
-            />
-            <Input
-              type="search"
-              placeholder={t("business.searchProducts")}
-              className="h-10 pl-9"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant={missingBarcodeOnly ? "secondary" : "outline"}
-              onClick={() => setMissingBarcodeOnly((v) => !v)}
-              aria-pressed={missingBarcodeOnly}
-            >
-              {t("business.filterMissingBarcode")}
-              {missingBarcodeCount > 0 ? ` (${missingBarcodeCount})` : ""}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={lowStockOnly ? "secondary" : "outline"}
-              className={cn(lowStockOnly && "border-destructive/40 text-destructive")}
-              onClick={() => setLowStockOnly((v) => !v)}
-              aria-pressed={lowStockOnly}
-            >
-              {t("business.filterLowStock")}
-            </Button>
-          </div>
-        </div>
-
-        <DataTable
-          data={tableData}
-          columns={columns}
-          globalFilter={search}
-          isLoading={isLoading}
-          emptyLabel={
-            missingBarcodeOnly && !search
-              ? t("business.missingBarcodeEmpty")
-              : lowStockOnly && !search
-                ? t("business.lowStockEmpty")
-                : t("business.noProducts")
-          }
-        />
-      </div>
-
-      <EditProductSheet
-        product={editProduct ? products.find((p) => p.id === editProduct.id) ?? editProduct : null}
-        products={products}
-        open={!!editProduct}
-        onOpenChange={(o) => !o && setEditProduct(null)}
-        isSubmitting={isUpdating}
-        onSubmit={async (values) => {
-          if (!editProduct) return;
-          try {
-            await updateProduct({ id: editProduct.id, patch: values });
-            toast.success("toast.productUpdated");
-            setEditProduct(null);
-          } catch (e) {
-            toast.errorFrom(e);
-            throw e;
-          }
+      }
+    >
+      <ListFilterBar
+        search={{
+          value: search,
+          onChange: setSearch,
+          placeholder: t("business.searchProducts"),
         }}
       />
+      {lowStockCount > 0 || missingBarcodeCount > 0 ? (
+        <div className="mb-4 flex flex-wrap gap-2">
+          {lowStockCount > 0 || lowStockOnly ? (
+            <FilterToggle pressed={lowStockOnly} onChange={setLowStockOnly}>
+              {t("business.filterLowStock", { count: lowStockCount })}
+            </FilterToggle>
+          ) : null}
+          {missingBarcodeCount > 0 || missingBarcodeOnly ? (
+            <FilterToggle pressed={missingBarcodeOnly} onChange={setMissingBarcodeOnly}>
+              {t("business.filterMissingBarcodeCount", { count: missingBarcodeCount })}
+            </FilterToggle>
+          ) : null}
+          {missingBarcodeOnly && missingBarcodeCount > 0 ? (
+            <Button type="button" variant="outline" onClick={() => setAssignOpen(true)}>
+              <ScanBarcode aria-hidden />
+              {t("business.assignBarcodes")}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
 
-      <AddProductSheet
+      <DataTable
+        data={data}
+        columns={columns}
+        getKey={(p) => p.id}
+        onOpen={(p) => {
+          setEditingId(p.id);
+          setSheetOpen(true);
+        }}
+        renderRow={(p) => ({
+          title: p.name,
+          detail: [
+            !p.is_active && t("business.inactive"),
+            missingBarcodeOnly ? null : p.barcode ? null : t("business.filterMissingBarcode"),
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          value: fmt(Number(p.sale_price)),
+          valueDetail: (
+            <span
+              className={cn(
+                isLowStock(p) && "font-medium text-foreground",
+                isOutOfStock(p) && "text-destructive"
+              )}
+            >
+              {stockWords(p)}
+            </span>
+          ),
+        })}
+        isLoading={isLoading}
+        error={error}
+        onRetry={() => void refetch()}
+        empty={
+          products.length === 0 ? (
+            <EmptyState title={t("business.noProducts")} body={t("business.noProductsHint")} />
+          ) : (
+            <EmptyState
+              title={
+                search
+                  ? t("business.noProductsMatch")
+                  : t(lowStockOnly ? "business.lowStockEmpty" : "business.missingBarcodeEmpty")
+              }
+              action={
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setSearch("");
+                    setLowStockOnly(false);
+                    setMissingBarcodeOnly(false);
+                  }}
+                >
+                  {t("business.seeAll")}
+                </Button>
+              }
+            />
+          )
+        }
+      />
+
+      <ProductSheet
         open={sheetOpen}
         onOpenChange={setSheetOpen}
-        isSubmitting={isCreating}
+        product={editing}
         products={products}
-        onSubmit={async (values) => {
+        isSubmitting={isCreating || isUpdating}
+        onCreate={async (values) => {
           try {
             await createProduct(values);
-            toast.success("toast.productSaved");
-            setSheetOpen(false);
-          } catch (e) {
-            toast.errorFrom(e);
-            throw e;
+            toast.success("toast.productSaved", { name: values.name });
+          } catch (err) {
+            toast.errorFrom(err);
+            throw err;
           }
         }}
+        onUpdate={async (product, values) => {
+          try {
+            await updateProduct({ id: product.id, patch: values });
+            toast.success("toast.productUpdated");
+          } catch (err) {
+            toast.errorFrom(err);
+            throw err;
+          }
+        }}
+        onRemove={remove}
       />
 
       <AssignBarcodesSheet
@@ -328,26 +331,6 @@ export function ProductsView({ embedded = false }: { embedded?: boolean }) {
           await updateProduct({ id: productId, patch: { barcode } });
         }}
       />
-
-      <ConfirmDialog
-        open={!!deleteId}
-        onOpenChange={(o) => {
-          if (!o && !isDeleting) setDeleteId(null);
-        }}
-        title={t("business.removeProductTitle")}
-        description={t("business.removeProductDescription")}
-        confirmLabel={t("business.remove")}
-        pendingLabel={t("common.deleting")}
-        variant="destructive"
-        isPending={isDeleting}
-        onConfirm={async () => {
-          if (deleteId) {
-            await deleteProduct(deleteId);
-            toast.success("toast.productDeleted");
-          }
-        }}
-        onError={(err) => toast.errorFrom(err, "delete")}
-      />
-    </div>
+    </ListPage>
   );
 }

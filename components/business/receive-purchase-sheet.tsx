@@ -1,25 +1,31 @@
 "use client";
 
 import * as React from "react";
-import { Check, ScanBarcode } from "lucide-react";
+import { ScanBarcode } from "lucide-react";
 
-import { toDatetimeLocalValue } from "@/components/business/add-sale-form";
+import { isoFromDatetimeLocal, toDatetimeLocalValue } from "@/components/business/add-sale-form";
 import type { PurchaseCollectionMode } from "@/components/business/add-purchase-form";
 import { BarcodeScannerSheet } from "@/components/business/barcode-scanner-sheet";
-import { DocumentLine, LineField, LineQty } from "@/components/business/document-lines";
+import { Totals } from "@/components/business/detail";
+import {
+  DocumentLine,
+  LineField,
+  LineQty,
+  ScanNotice,
+} from "@/components/business/document-lines";
+import {
+  FormField,
+  MoreFields,
+  SheetBody,
+  SheetForm,
+  SideSheet,
+} from "@/components/business/sheet-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { LoadState } from "@/components/ui/load-state";
 import { MoneyInput, moneyInputToNumber } from "@/components/ui/money-input";
+import { SegmentedControl } from "@/components/ui/segmented";
 import { NativeSelect } from "@/components/ui/select-native";
-import { PendingLabel } from "@/components/ui/pending-label";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useHardwareBarcodeScan } from "@/hooks/useHardwareBarcodeScan";
@@ -40,7 +46,7 @@ import { savedUnitCost } from "@/lib/purchase-packs";
 import { findProductByCode } from "@/lib/product-search";
 import { isDecimalUom, validateQuantity } from "@/lib/uom";
 import type { Product } from "@/lib/db/products";
-import { cn } from "@/lib/utils";
+import { UserMessage } from "@/lib/rpc-error-messages";
 
 type ReceiveLine = {
   key: string;
@@ -82,7 +88,8 @@ export function ReceivePurchaseSheet({
   const toast = useAppToast();
   const { feedback: scanFeedback, showSuccess, showError } = useScanFeedback();
   const fmt = (v: number) => formatMoneyDisplay(v, { currency, locale: intlLocale });
-  const { data: existingLines, isLoading } = usePurchaseItems(purchase?.id ?? null);
+  const itemsQuery = usePurchaseItems(purchase?.id ?? null);
+  const existingLines = itemsQuery.data;
   const { receivePurchase, isReceiving } = useReceivePurchase();
 
   const [paymentMethod, setPaymentMethod] = React.useState<PurchasePaymentMethod>("cash");
@@ -205,9 +212,9 @@ export function ReceivePurchaseSheet({
       const received = Number(row.quantity_received) || 0;
       const unit = row.exact_cost ?? moneyInputToNumber(row.unit_cost);
       const pr = productById.get(row.product_id);
-      if (!pr) throw new Error(t("business.errorPickProduct"));
+      if (!pr) throw new UserMessage(t("business.errorPickProduct"));
       if (!validateQuantity(received, pr.unit_of_measure)) {
-        throw new Error(t("business.errorQtyInvalid"));
+        throw new UserMessage(t("business.errorQtyInvalid"));
       }
       items.push({
         product_id: row.product_id,
@@ -217,28 +224,31 @@ export function ReceivePurchaseSheet({
         line_total: multiplyMoney(received, unit),
       });
     }
-    if (items.length === 0) throw new Error(t("business.errorAddLine"));
+    if (items.length === 0) throw new UserMessage(t("business.errorAddLine"));
     return items;
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSubmit() {
     if (!purchase) return;
+    if (!navigator.onLine) {
+      toast.offline();
+      return;
+    }
     try {
       if (collectionMode === "partial") {
         const paid = moneyInputToNumber(partialAmount);
         if (paid <= 0 || paid > totalPreview) {
-          throw new Error(t("business.errorPaymentAmount"));
+          throw new UserMessage(t("business.errorPaymentAmount"));
         }
       }
       if (collectionMode !== "full" && !purchase.supplier_id) {
-        throw new Error(t("business.supplierRequiredForCredit"));
+        throw new UserMessage(t("business.supplierRequiredForCredit"));
       }
 
       const items = buildItems();
       await receivePurchase({
         purchase_id: purchase.id,
-        date: new Date(dateLocal).toISOString(),
+        date: isoFromDatetimeLocal(dateLocal),
         notes: notes.trim() || null,
         payment_method: paymentMethod,
         amount_paid: resolveAmountPaid(),
@@ -250,7 +260,7 @@ export function ReceivePurchaseSheet({
       onOpenChange(false);
       onSuccess?.();
     } catch (err) {
-      toast.errorFrom(err);
+      toast.errorFrom(err, "save", { reviewHref: "/dashboard/business/purchases" });
     }
   }
 
@@ -266,201 +276,77 @@ export function ReceivePurchaseSheet({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-full gap-0 overflow-y-auto p-0 sm:max-w-2xl">
-        <SheetHeader className="border-b border-border px-4 py-4 text-left">
-          <SheetTitle>{t("business.receivePurchase")}</SheetTitle>
-          <SheetDescription>{t("business.receivePurchaseDescription")}</SheetDescription>
-        </SheetHeader>
-        {isLoading ? (
-          <div className="space-y-2 p-4">
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-full" />
-          </div>
-        ) : (
-          <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4 px-4 py-4">
-            <div className="space-y-2">
-              <Label htmlFor="receive-date">{t("business.receivedDate")}</Label>
-              <Input
-                id="receive-date"
-                type="datetime-local"
-                value={dateLocal}
-                onChange={(e) => setDateLocal(e.target.value)}
-                required
-                className="h-11 text-base"
-              />
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="receive-fees">{t("business.feesAmount")}</Label>
-                <MoneyInput
-                  id="receive-fees"
-                  className="h-11 text-base"
-                  value={feesAmount}
-                  onChange={setFeesAmount}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="receive-fees-notes">{t("business.feesNotes")}</Label>
-                <Input
-                  id="receive-fees-notes"
-                  value={feesNotes}
-                  onChange={(e) => setFeesNotes(e.target.value)}
-                  placeholder={t("business.feesNotesPlaceholder")}
-                  className="h-11 text-base"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="receive-payment-method">{t("business.supplierPaymentMethod")}</Label>
-              <NativeSelect
-                id="receive-payment-method"
-                value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value as PurchasePaymentMethod)}
-                className="h-11 text-base"
-              >
-                <option value="cash">{t("business.paymentCash")}</option>
-                <option value="transfer">{t("business.paymentTransfer")}</option>
-                <option value="credit">{t("business.paymentCredit")}</option>
-              </NativeSelect>
-            </div>
-
+    <>
+      <SideSheet
+        open={open}
+        onOpenChange={onOpenChange}
+        busy={isReceiving}
+        wide
+        title={t("business.receivePurchase")}
+        description={t("business.receivePurchaseDescription")}
+      >
+        <LoadState
+          loading={itemsQuery.isLoading}
+          error={existingLines ? null : itemsQuery.error}
+          onRetry={() => void itemsQuery.refetch()}
+          skeleton={
+            <SheetBody>
+              <Skeleton still className="h-24 rounded-xl" />
+              <Skeleton still index={1} className="h-24 rounded-xl" />
+              <Skeleton still index={2} className="h-11 rounded-lg" />
+            </SheetBody>
+          }
+        >
+          <SheetForm
+            onSubmit={handleSubmit}
+            onCancel={() => onOpenChange(false)}
+            submitLabel={t("business.confirmReceive")}
+            isSubmitting={isReceiving}
+          >
             <div className="space-y-3">
-              <Label>{t("business.paymentMode")}</Label>
+              <h3 className="font-medium">{t("business.receiveCheckTitle")}</h3>
               <div className="flex flex-wrap gap-2">
-                {(["full", "partial", "credit"] as PurchaseCollectionMode[]).map((mode) => (
-                  <Button
-                    key={mode}
-                    type="button"
-                    size="sm"
-                    variant={collectionMode === mode ? "secondary" : "outline"}
-                    onClick={() => setCollectionMode(mode)}
-                  >
-                    {mode === "full"
-                      ? t("business.collectionFull")
-                      : mode === "partial"
-                        ? t("business.collectionPartial")
-                        : t("business.collectionCredit")}
-                  </Button>
-                ))}
-              </div>
-              {collectionMode === "partial" ? (
-                <div className="space-y-2">
-                  <Label htmlFor="receive-partial">{t("business.amountPaidToday")}</Label>
-                  <MoneyInput
-                    id="receive-partial"
-                    className="h-11 max-w-xs text-base"
-                    value={partialAmount}
-                    onChange={setPartialAmount}
-                  />
-                </div>
-              ) : null}
-              {collectionMode === "credit" && !purchase?.supplier_id ? (
-                <p className="text-sm text-amber-600 dark:text-amber-400">
-                  {t("business.supplierRequiredForCredit")}
-                </p>
-              ) : null}
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="receive-notes">{t("business.notes")}</Label>
-              <Textarea
-                id="receive-notes"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                rows={2}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Label>{t("business.lineItems")}</Label>
-                <div className="flex flex-wrap gap-2">
-                  {countingMode ? (
-                    <>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        onClick={stopCounting}
-                        disabled={isReceiving}
-                      >
-                        {t("business.stopCounting")}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="gap-1.5"
-                        disabled={isReceiving}
-                        onClick={() => setScannerOpen(true)}
-                      >
-                        <ScanBarcode className="size-4" />
-                        {t("business.scanBarcode")}
-                      </Button>
-                    </>
-                  ) : (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="gap-1.5"
-                      disabled={isReceiving}
-                      onClick={startCounting}
-                    >
-                      <ScanBarcode className="size-4" />
-                      {t("business.countWithScanner")}
+                {countingMode ? (
+                  <>
+                    <Button type="button" variant="outline" onClick={() => setScannerOpen(true)}>
+                      <ScanBarcode aria-hidden />
+                      {t("business.scanBarcode")}
                     </Button>
-                  )}
-                </div>
+                    <Button type="button" variant="ghost" onClick={stopCounting}>
+                      {t("business.stopCounting")}
+                    </Button>
+                  </>
+                ) : (
+                  <Button type="button" variant="outline" onClick={startCounting}>
+                    <ScanBarcode aria-hidden />
+                    {t("business.countWithScanner")}
+                  </Button>
+                )}
               </div>
               {countingMode ? (
-                <p className="text-sm text-muted-foreground">{t("business.scanReady")}</p>
+                <p className="text-sm text-muted-foreground">{t("business.countingHint")}</p>
               ) : null}
-              {scanFeedback ? (
-                <div
-                  className={cn(
-                    "flex items-start gap-3 rounded-xl px-4 py-3 shadow-sm",
-                    scanFeedback.tone === "error"
-                      ? "bg-destructive text-destructive-foreground"
-                      : "bg-success text-success-foreground"
-                  )}
-                  role="status"
-                  aria-live="polite"
-                >
-                  {scanFeedback.tone !== "error" ? (
-                    <Check className="mt-0.5 size-6 shrink-0" aria-hidden />
-                  ) : null}
-                  <div className="min-w-0">
-                    <p className="text-base font-semibold leading-snug">{scanFeedback.title}</p>
-                    {scanFeedback.subtitle ? (
-                      <p className="text-sm opacity-95">{scanFeedback.subtitle}</p>
-                    ) : null}
-                  </div>
-                </div>
-              ) : null}
+              {scannerOpen ? null : <ScanNotice feedback={scanFeedback} />}
               <ul className="divide-y divide-border">
                 {lines.map((row) => {
-                  const pr = row.product_id ? productById.get(row.product_id) : undefined;
                   const qtyProps = qtyInputProps(row.product_id);
                   return (
                     <DocumentLine
                       key={row.key}
                       highlighted={lastScannedKey === row.key}
                       product={
-                        <p className="flex h-11 items-center font-medium">
-                          {pr?.name ?? row.product_id}
-                        </p>
+                        <>
+                          <p className="font-medium [overflow-wrap:anywhere]">
+                            {productById.get(row.product_id)?.name ??
+                              t("business.removedProduct")}
+                          </p>
+                          <p className="text-sm text-muted-foreground tabular-nums">
+                            {t("business.youOrdered", { qty: row.quantity_ordered })}
+                          </p>
+                        </>
                       }
                     >
-                      <LineField label={t("business.qtyOrdered")}>
-                        <p className="flex h-11 items-center text-base tabular-nums text-muted-foreground">
-                          {row.quantity_ordered}
-                        </p>
-                      </LineField>
-                      <LineField label={t("business.qtyReceived")}>
+                      <LineField group label={t("business.qtyReceived")}>
                         <LineQty
                           value={row.quantity_received}
                           onChange={(quantity_received) =>
@@ -469,15 +355,17 @@ export function ReceivePurchaseSheet({
                           step={qtyProps.step}
                           min={qtyProps.min}
                           inputMode={qtyProps.inputMode}
+                          inputLabel={t("business.qtyReceived")}
                           decreaseLabel={`${t("business.qtyReceived")} −`}
                           increaseLabel={`${t("business.qtyReceived")} +`}
                         />
                       </LineField>
-                      <LineField label={t("business.unitCost")}>
+                      <LineField label={t("business.costEach")}>
                         <MoneyInput
-                          className="h-11 text-base"
                           value={row.unit_cost}
-                          onChange={(unit_cost) => setLine(row.key, { unit_cost, exact_cost: undefined })}
+                          onChange={(unit_cost) =>
+                            setLine(row.key, { unit_cost, exact_cost: undefined })
+                          }
                         />
                       </LineField>
                     </DocumentLine>
@@ -486,38 +374,85 @@ export function ReceivePurchaseSheet({
               </ul>
             </div>
 
-            <div className="rounded-xl border border-border bg-muted/30 p-4 text-sm">
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">{t("business.subtotal")}</span>
-                <span className="tabular-nums font-medium">{fmt(subtotalPreview)}</span>
-              </div>
-              {feesPreview !== 0 ? (
-                <div className="mt-2 flex justify-between">
-                  <span className="text-muted-foreground">{t("business.feesAmount")}</span>
-                  <span className="tabular-nums font-medium">{fmt(feesPreview)}</span>
-                </div>
+            <div className="space-y-2">
+              <p className="text-sm font-medium">{t("business.paymentMode")}</p>
+              <SegmentedControl
+                className="flex md:w-fit"
+                label={t("business.paymentMode")}
+                value={collectionMode}
+                onChange={setCollectionMode}
+                options={[
+                  { value: "full", label: t("business.purchasePaidFull") },
+                  { value: "partial", label: t("business.purchasePaidPartial") },
+                  { value: "credit", label: t("business.purchasePaidNothing") },
+                ]}
+              />
+              {collectionMode !== "full" && !purchase?.supplier_id ? (
+                <p className="text-sm font-medium">{t("business.supplierRequiredForCredit")}</p>
               ) : null}
-              <div className="mt-2 flex justify-between text-base font-bold">
-                <span>{t("business.total")}</span>
-                <span className="tabular-nums">{fmt(totalPreview)}</span>
-              </div>
             </div>
+            {collectionMode === "partial" ? (
+              <FormField id="receive-partial" label={t("business.amountPaidToday")}>
+                <MoneyInput
+                  id="receive-partial"
+                  value={partialAmount}
+                  onChange={setPartialAmount}
+                />
+              </FormField>
+            ) : null}
+            <FormField id="receive-payment-method" label={t("business.supplierPaymentMethod")}>
+              <NativeSelect
+                id="receive-payment-method"
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value as PurchasePaymentMethod)}
+              >
+                <option value="cash">{t("business.paymentCash")}</option>
+                <option value="transfer">{t("business.paymentTransfer")}</option>
+                <option value="credit">{t("business.paymentCredit")}</option>
+              </NativeSelect>
+            </FormField>
 
-            <div className="flex gap-2">
-              <Button type="button" variant="outline" className="flex-1" onClick={() => onOpenChange(false)}>
-                {t("common.cancel")}
-              </Button>
-              <Button type="submit" className="flex-1" disabled={isReceiving}>
-                {isReceiving ? (
-                  <PendingLabel label={t("common.saving")} spinnerClassName="size-3.5" />
-                ) : (
-                  t("business.confirmReceive")
-                )}
-              </Button>
-            </div>
-          </form>
-        )}
-      </SheetContent>
+            <MoreFields label={t("business.purchaseMore")}>
+              <FormField id="receive-date" label={t("business.receivedDate")}>
+                <Input
+                  id="receive-date"
+                  type="datetime-local"
+                  value={dateLocal}
+                  onChange={(e) => setDateLocal(e.target.value)}
+                />
+              </FormField>
+              <FormField id="receive-fees" label={t("business.feesAmount")}>
+                <MoneyInput id="receive-fees" value={feesAmount} onChange={setFeesAmount} />
+              </FormField>
+              <FormField id="receive-fees-notes" label={t("business.feesNotes")}>
+                <Input
+                  id="receive-fees-notes"
+                  value={feesNotes}
+                  onChange={(e) => setFeesNotes(e.target.value)}
+                  placeholder={t("business.feesNotesPlaceholder")}
+                />
+              </FormField>
+              <FormField id="receive-notes" label={t("business.notes")}>
+                <Textarea
+                  id="receive-notes"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  rows={2}
+                />
+              </FormField>
+            </MoreFields>
+
+            <Totals
+              rows={[
+                feesPreview !== 0 && [t("business.subtotal"), fmt(subtotalPreview)],
+                feesPreview !== 0 && [t("business.feesAmount"), fmt(feesPreview)],
+              ]}
+              label={t("business.total")}
+              total={fmt(totalPreview)}
+            />
+          </SheetForm>
+        </LoadState>
+      </SideSheet>
       <BarcodeScannerSheet
         open={scannerOpen}
         onOpenChange={setScannerOpen}
@@ -526,6 +461,6 @@ export function ReceivePurchaseSheet({
         layout="dock"
         feedback={scanFeedback}
       />
-    </Sheet>
+    </>
   );
 }

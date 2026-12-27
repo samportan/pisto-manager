@@ -86,17 +86,13 @@ export function AppSidebar({ email }: { email: string | null }) {
         {email ? (
           <p
             className={cn(
-              "truncate px-2 text-xs text-sidebar-foreground/60 group-data-[collapsible=icon]:hidden"
+              "truncate px-2 text-xs text-sidebar-foreground/75 group-data-[collapsible=icon]:hidden"
             )}
             title={email}
           >
             {shortEmail}
           </p>
-        ) : (
-          <p className="px-2 text-xs text-warning group-data-[collapsible=icon]:hidden">
-            Supabase not configured
-          </p>
-        )}
+        ) : null}
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton

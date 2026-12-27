@@ -24,7 +24,7 @@ export function useProductInsights() {
   return {
     saleItems: query.data ?? [],
     isLoading: query.isLoading,
-    error: query.error,
+    error: query.data ? null : query.error,
     refetch: query.refetch,
   };
 }

@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import { createClient } from "@/lib/client";
+import { isNetworkError } from "@/lib/rpc-error-messages";
+import { isSigningOut } from "@/lib/signing-out";
 import { isSupabaseConfigured } from "@/lib/supabase-config";
 
 type AuthSessionContextValue = {
@@ -28,16 +30,27 @@ export function AuthSessionProvider({ children }: { children: React.ReactNode })
     const supabase = createClient();
     const seq = ++fetchSeq.current;
 
-    void supabase.auth.getUser().then(({ data }) => {
+    void (async () => {
+      const { data, error } = await supabase.auth.getUser();
+      let id = data.user?.id ?? null;
+      if (!id && error && isNetworkError(error)) {
+        // No signal is not a closed session: trust the one saved on this phone.
+        id = (await supabase.auth.getSession()).data.session?.user?.id ?? null;
+      }
       if (seq !== fetchSeq.current) return;
-      setUserId(data.user?.id ?? null);
+      setUserId(id);
       setSessionReady(true);
-    });
+    })();
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
       setUserId(session?.user?.id ?? null);
+      // Closed by itself, not by the person: say so and come back to this screen.
+      if (event === "SIGNED_OUT" && !isSigningOut()) {
+        const next = encodeURIComponent(window.location.pathname);
+        window.location.assign(`/login?closed=1&next=${next}`);
+      }
     });
 
     return () => {

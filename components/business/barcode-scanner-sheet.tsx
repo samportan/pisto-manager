@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { Check, ScanBarcode, X } from "lucide-react";
+import { ScanBarcode, X } from "lucide-react";
 
+import { ScanNotice } from "@/components/business/document-lines";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -99,7 +100,7 @@ export function BarcodeScannerSheet({
                 <ScanBarcode className="size-5 shrink-0" aria-hidden />
                 <span className="truncate">{title ?? t("business.scanBarcode")}</span>
               </SheetTitle>
-              <SheetDescription className="line-clamp-2 text-xs sm:text-sm">
+              <SheetDescription className="line-clamp-2 text-sm">
                 {description ??
                   (continuous
                     ? t("business.scanBarcodeContinuousHint")
@@ -110,7 +111,7 @@ export function BarcodeScannerSheet({
               type="button"
               variant="ghost"
               size="icon"
-              className="size-11 shrink-0 touch-manipulation sm:size-10"
+              className="size-11 shrink-0"
               aria-label={t("common.close")}
               onClick={() => onOpenChange(false)}
             >
@@ -120,27 +121,8 @@ export function BarcodeScannerSheet({
         </SheetHeader>
 
         {feedback ? (
-          <div
-            className={cn(
-              "shrink-0 px-4 py-3",
-              flashTone === "error"
-                ? "bg-destructive text-destructive-foreground"
-                : "bg-success text-success-foreground"
-            )}
-            role="status"
-            aria-live="polite"
-          >
-            <div className="flex items-start gap-3">
-              {flashTone === "success" ? (
-                <Check className="mt-0.5 size-5 shrink-0" aria-hidden />
-              ) : null}
-              <div className="min-w-0">
-                <p className="text-base font-medium leading-snug">{feedback.title}</p>
-                {feedback.subtitle ? (
-                  <p className="mt-0.5 text-sm opacity-90">{feedback.subtitle}</p>
-                ) : null}
-              </div>
-            </div>
+          <div className="shrink-0 px-4 py-3">
+            <ScanNotice feedback={feedback} />
           </div>
         ) : null}
 

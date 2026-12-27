@@ -5,14 +5,15 @@ import { usePathname } from "next/navigation";
 
 import { CreateOrganizationSheet } from "@/components/create-organization-sheet";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadFailed } from "@/components/ui/load-state";
+import { Splash } from "@/components/splash";
 import { useActiveOrganization } from "@/hooks/useActiveOrganization";
 import { useT } from "@/hooks/useTranslations";
 
 export function WorkspaceGate({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { t } = useT();
-  const { activeOrg, organizations, isLoading, setWorkspace } = useActiveOrganization();
+  const { activeOrg, organizations, isLoading, loadError, reload, setWorkspace } = useActiveOrganization();
   const [ready, setReady] = React.useState(false);
   const [createOpen, setCreateOpen] = React.useState(false);
   const isBusinessRoute = pathname?.startsWith("/dashboard/business") ?? false;
@@ -23,17 +24,12 @@ export function WorkspaceGate({ children }: { children: React.ReactNode }) {
     setReady(true);
   }, [isLoading]);
 
-  if (isLoading || !ready) {
+  if (isLoading || !ready) return <Splash written />;
+
+  if (loadError) {
     return (
-      <div className="mx-auto w-full max-w-5xl space-y-4 px-4 py-8 sm:px-6">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-4 w-72" />
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <Skeleton className="h-24 rounded-xl" />
-          <Skeleton className="h-24 rounded-xl" />
-          <Skeleton className="h-24 rounded-xl" />
-          <Skeleton className="h-24 rounded-xl" />
-        </div>
+      <div className="mx-auto w-full max-w-lg px-4 py-10 sm:px-6">
+        <LoadFailed onRetry={reload} />
       </div>
     );
   }
@@ -41,9 +37,9 @@ export function WorkspaceGate({ children }: { children: React.ReactNode }) {
   if (needsBusiness) {
     return (
       <div className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-4 py-16 sm:px-6">
-        <h1 className="text-2xl font-semibold tracking-tight">{t("nav.needBusinessTitle")}</h1>
-        <p className="mt-2 text-sm text-muted-foreground">{t("nav.needBusinessBody")}</p>
-        <Button className="mt-6 w-fit" onClick={() => setCreateOpen(true)}>
+        <h1 className="text-3xl leading-tight">{t("nav.needBusinessTitle")}</h1>
+        <p className="mt-2 text-base text-muted-foreground">{t("nav.needBusinessBody")}</p>
+        <Button size="lg" className="mt-8 sm:w-fit" onClick={() => setCreateOpen(true)}>
           {t("nav.createBusiness")}
         </Button>
         <CreateOrganizationSheet
@@ -57,14 +53,7 @@ export function WorkspaceGate({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (activeOrg.kind !== "business" && isBusinessRoute) {
-    return (
-      <div className="mx-auto w-full max-w-5xl space-y-4 px-4 py-8 sm:px-6">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-24 rounded-xl" />
-      </div>
-    );
-  }
+  if (activeOrg.kind !== "business" && isBusinessRoute) return <Splash written />;
 
   return <>{children}</>;
 }

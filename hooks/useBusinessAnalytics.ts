@@ -34,13 +34,12 @@ export function useBusinessOverview(period: InsightsPeriod = "this_month") {
       : ["business-overview", "idle"],
     queryFn: () => fetchBusinessOverview(orgId!, period),
     enabled: sessionReady && !!userId && !!orgId,
-    placeholderData: (previous) => previous,
   });
 
   return {
     data: query.data,
     isLoading: query.isPending && !query.data,
-    error: query.error,
+    error: query.data ? null : query.error,
     refetch: query.refetch,
   };
 }
@@ -55,13 +54,12 @@ export function useSaleInsights(period: InsightsPeriod, walkInLabel: string) {
       : ["sale-insights", "idle"],
     queryFn: () => fetchSaleInsights(orgId!, period, walkInLabel),
     enabled: sessionReady && !!userId && !!orgId,
-    placeholderData: (previous) => previous,
   });
 
   return {
     data: query.data,
     isLoading: query.isPending && !query.data,
-    error: query.error,
+    error: query.data ? null : query.error,
     refetch: query.refetch,
   };
 }
@@ -76,13 +74,12 @@ export function useProductInsightsAgg(period: InsightsPeriod) {
       : ["product-insights-agg", "idle"],
     queryFn: () => fetchProductInsights(orgId!, period),
     enabled: sessionReady && !!userId && !!orgId,
-    placeholderData: (previous) => previous,
   });
 
   return {
     data: query.data,
     isLoading: query.isPending && !query.data,
-    error: query.error,
+    error: query.data ? null : query.error,
     refetch: query.refetch,
   };
 }

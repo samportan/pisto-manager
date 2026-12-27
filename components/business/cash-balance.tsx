@@ -5,6 +5,7 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { MoneyInput } from "@/components/ui/money-input";
+import { PendingLabel } from "@/components/ui/pending-label";
 import { useAppToast } from "@/hooks/useAppToast";
 import { useCreateCashCount } from "@/hooks/useCashCount";
 import { useT } from "@/hooks/useTranslations";
@@ -48,13 +49,13 @@ export function CashBalance({
   }
 
   return (
-    <div className="rounded-lg bg-muted/50 p-4">
+    <div className="rounded-xl border border-border bg-card p-4">
       {cash.countedAt ? (
         <>
-          <p className="text-xs text-muted-foreground">{t("business.cashAvailableBalance")}</p>
+          <p className="text-sm text-muted-foreground">{t("business.shouldHave")}</p>
           <p
             className={cn(
-              "mt-1 font-display text-3xl tabular-nums",
+              "mt-1 text-3xl font-semibold tracking-[-0.02em] tabular-nums",
               cash.availableBalance < 0 && "text-destructive"
             )}
           >
@@ -66,7 +67,7 @@ export function CashBalance({
               bank: fmt(cash.bankBalance),
             })}
           </p>
-          <p className="mt-1 text-xs text-muted-foreground">
+          <p className="mt-1 text-sm text-muted-foreground">
             {t("business.cashCountedAt", {
               date: new Date(cash.countedAt).toLocaleString(intlLocale, {
                 dateStyle: "medium",
@@ -78,8 +79,8 @@ export function CashBalance({
         </>
       ) : (
         <>
-          <p className="text-sm font-medium">{t("business.cashNotCounted")}</p>
-          <p className="mt-1 text-xs text-muted-foreground">
+          <p className="font-medium">{t("business.cashNotCounted")}</p>
+          <p className="mt-1 text-sm text-muted-foreground">
             {t("business.cashNotCountedHint")}
           </p>
         </>
@@ -108,10 +109,10 @@ export function CashBalance({
               />
             </div>
           </div>
-          <p className="text-xs text-muted-foreground">{t("business.cashCountHint")}</p>
+          <p className="text-sm text-muted-foreground">{t("business.cashCountHint")}</p>
           <div className="flex gap-2">
             <Button type="submit" disabled={!valid || isSaving}>
-              {isSaving ? t("common.saving") : t("common.save")}
+              {isSaving ? <PendingLabel label={t("common.saving")} /> : t("common.save")}
             </Button>
             <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
               {t("common.cancel")}
@@ -122,7 +123,7 @@ export function CashBalance({
         <Button
           type="button"
           className="mt-3"
-          variant={cash.countedAt ? "outline" : "default"}
+          variant="outline"
           onClick={() => setOpen(true)}
         >
           {t(cash.countedAt ? "business.cashCountAgain" : "business.cashCountStart")}

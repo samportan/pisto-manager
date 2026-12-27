@@ -11,6 +11,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { PendingLabel } from "@/components/ui/pending-label";
+import { resolveErrorMessage } from "@/lib/rpc-error-messages";
 import { useOrganizations } from "@/hooks/useOrganizations";
 import { useT } from "@/hooks/useTranslations";
 
@@ -27,14 +29,18 @@ export function CreateOrganizationSheet({ open, onOpenChange, onCreated }: Props
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const created = await createOrganization({
-      name: name.trim(),
-      type: "business",
-      base_currency: "USD",
-    });
-    setName("");
-    onCreated(created.id);
-    onOpenChange(false);
+    try {
+      const created = await createOrganization({
+        name: name.trim(),
+        type: "business",
+        base_currency: "USD",
+      });
+      setName("");
+      onCreated(created.id);
+      onOpenChange(false);
+    } catch {
+      // Stays open: the reason shows below the field.
+    }
   }
 
   return (
@@ -51,15 +57,18 @@ export function CreateOrganizationSheet({ open, onOpenChange, onCreated }: Props
               id="org-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Acme LLC"
+              placeholder={t("nav.businessNamePlaceholder")}
+              autoComplete="organization"
               required
             />
           </div>
           {createError ? (
-            <p className="text-sm text-destructive">{createError.message}</p>
+            <p role="alert" className="text-sm text-destructive">
+              {resolveErrorMessage(createError, t)}
+            </p>
           ) : null}
-          <Button className="w-full" disabled={isCreating} type="submit">
-            {isCreating ? t("common.saving") : t("nav.createBusiness")}
+          <Button size="lg" className="w-full" disabled={isCreating} type="submit">
+            {isCreating ? <PendingLabel label={t("common.saving")} /> : t("nav.createBusiness")}
           </Button>
         </form>
       </SheetContent>

@@ -16,7 +16,7 @@ import {
 } from "@/lib/db/sales";
 import { useActiveOrganization } from "@/hooks/useActiveOrganization";
 import { useAuthUserId } from "@/hooks/useAuthUserId";
-import { refreshStockQueries } from "@/hooks/useProducts";
+import { refreshStockQueries, subtractSoldStock } from "@/hooks/useProducts";
 import { salePaymentKeys } from "@/hooks/useSalePayments";
 
 export const salesKeys = {
@@ -64,6 +64,8 @@ export function useCustomerBalances() {
     balances: query.data ?? [],
     balanceByCustomer: new Map((query.data ?? []).map((b) => [b.customer_id, b])),
     isLoading: query.isPending && !query.data,
+    error: query.data ? null : query.error,
+    refetch: query.refetch,
   };
 }
 
@@ -83,6 +85,8 @@ export function useOpenSalesByCustomer(customerId: string | null) {
   return {
     sales: query.data ?? [],
     isLoading: query.isPending && !query.data,
+    error: query.data ? null : query.error,
+    refetch: query.refetch,
   };
 }
 
@@ -113,19 +117,20 @@ export function useSales(opts?: ListSalesOptions & { fetchList?: boolean }) {
       if (!orgId) throw new Error("Must select a business organization.");
       return createSaleWithItems({ ...payload, organization_id: orgId });
     },
-    onSuccess: async () => {
+    onSuccess: (_sale, payload) => {
+      subtractSoldStock(queryClient, orgId, payload.items);
       invalidate();
-      await refreshStockQueries(queryClient, orgId);
+      refreshStockQueries(queryClient, orgId);
     },
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => softDeleteSale(id),
-    onSuccess: async (_data, saleId) => {
+    onSuccess: (_data, saleId) => {
       invalidate();
       void queryClient.invalidateQueries({ queryKey: ["sale-items"] });
       void queryClient.invalidateQueries({ queryKey: salePaymentKeys.bySale(saleId) });
-      await refreshStockQueries(queryClient, orgId);
+      refreshStockQueries(queryClient, orgId);
     },
   });
 
@@ -133,6 +138,8 @@ export function useSales(opts?: ListSalesOptions & { fetchList?: boolean }) {
     sales: query.data ?? [],
     isLoading: query.isPending && !query.data,
     isFetching: query.isFetching,
+    error: query.data ? null : query.error,
+    refetch: query.refetch,
     createSaleWithItems: createMutation.mutateAsync,
     deleteSale: deleteMutation.mutateAsync,
     isCreating: createMutation.isPending,
@@ -147,11 +154,11 @@ export function useDeleteSale() {
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => softDeleteSale(id),
-    onSuccess: async (_data, saleId) => {
+    onSuccess: (_data, saleId) => {
       invalidate();
       void queryClient.invalidateQueries({ queryKey: ["sale-items"] });
       void queryClient.invalidateQueries({ queryKey: salePaymentKeys.bySale(saleId) });
-      await refreshStockQueries(queryClient, orgId);
+      refreshStockQueries(queryClient, orgId);
     },
   });
 
@@ -184,6 +191,8 @@ export function useSalesPaginated(
     isPageLoading: query.isFetching && (query.isPlaceholderData || !query.data),
     isRefreshing: query.isFetching && !!query.data && !query.isPlaceholderData,
     isFetching: query.isFetching,
+    error: query.data ? null : query.error,
+    refetch: query.refetch,
   };
 }
 

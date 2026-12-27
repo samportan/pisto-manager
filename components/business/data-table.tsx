@@ -4,7 +4,6 @@ import * as React from "react";
 import {
   flexRender,
   getCoreRowModel,
-  getFilteredRowModel,
   getPaginationRowModel,
   getSortedRowModel,
   useReactTable,
@@ -13,7 +12,12 @@ import {
   type RowData,
   type SortingState,
 } from "@tanstack/react-table";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight } from "lucide-react";
 
+import { Row, RowList, type RowProps } from "@/components/business/rows";
+import { ListSkeleton } from "@/components/skeletons";
+import { Button } from "@/components/ui/button";
+import { LoadState } from "@/components/ui/load-state";
 import {
   Table,
   TableBody,
@@ -22,283 +26,217 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  Pagination,
-  PaginationContent,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from "@/components/ui/pagination";
-import { NativeSelect } from "@/components/ui/select-native";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useT } from "@/hooks/useTranslations";
 import { cn } from "@/lib/utils";
 
 declare module "@tanstack/react-table" {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   interface ColumnMeta<TData extends RowData, TValue> {
     numeric?: boolean;
   }
 }
 
-const PAGE_SIZE_OPTIONS = [10, 25, 50] as const;
+export const PAGE_SIZE = 25;
 
-function columnAlign(meta: unknown) {
-  if (!meta || typeof meta !== "object" || !("numeric" in meta)) return undefined;
-  return (meta as { numeric?: boolean }).numeric ? "text-right" : undefined;
+function columnAlign(meta: { numeric?: boolean } | undefined) {
+  return meta?.numeric ? "text-right" : undefined;
 }
 
 type DataTableProps<T> = {
+  /** Keep the same array between renders (useMemo): a new one goes back to page 1. */
   data: T[];
+  /** The table of wide screens. */
   columns: ColumnDef<T, unknown>[];
-  globalFilter?: string;
+  /** The line of a phone: name and amount first, support below. */
+  renderRow: (item: T) => RowProps;
+  getKey: (item: T) => string;
+  /** The whole line opens the detail. */
+  onOpen: (item: T) => void;
   isLoading?: boolean;
+  /** Another page is on its way. */
   isPageLoading?: boolean;
-  isRefreshing?: boolean;
-  emptyLabel?: string;
-  className?: string;
-  manualPagination?: boolean;
-  pageCount?: number;
-  pageIndex?: number;
-  pageSize?: number;
-  onPaginationChange?: (pageIndex: number, pageSize: number) => void;
-  totalRows?: number;
+  error?: unknown;
+  onRetry?: () => void;
+  /** Shown when there is nothing: an <EmptyState> with the next step. */
+  empty: React.ReactNode;
+  /** The server sends one page at a time. */
+  paging?: { pageIndex: number; total: number; onChange: (pageIndex: number) => void };
 };
 
-function TableBodySkeleton({
-  columns,
-  rowCount,
-}: {
-  columns: number;
-  rowCount: number;
-}) {
-  return (
-    <>
-      {Array.from({ length: rowCount }, (_, i) => (
-        <TableRow key={i} className="hover:bg-transparent">
-          {Array.from({ length: columns }, (__, j) => (
-            <TableCell key={j}>
-              <Skeleton className="h-8 w-full" />
-            </TableCell>
-          ))}
-        </TableRow>
-      ))}
-    </>
-  );
-}
-
+/** Lines on a phone, a table on wide screens. Same data, same touch. */
 export function DataTable<T>({
   data,
   columns,
-  globalFilter = "",
+  renderRow,
+  getKey,
+  onOpen,
   isLoading,
   isPageLoading,
-  isRefreshing,
-  emptyLabel = "No rows.",
-  className,
-  manualPagination = false,
-  pageCount,
-  pageIndex: controlledPageIndex,
-  pageSize: controlledPageSize,
-  onPaginationChange,
-  totalRows,
+  error,
+  onRetry,
+  empty,
+  paging,
 }: DataTableProps<T>) {
   const { t } = useT();
-  const resolvedEmptyLabel = emptyLabel ?? t("common.noRows");
+  const topRef = React.useRef<HTMLDivElement>(null);
   const [sorting, setSorting] = React.useState<SortingState>([]);
-  const [pagination, setPagination] = React.useState<PaginationState>({
-    pageIndex: controlledPageIndex ?? 0,
-    pageSize: controlledPageSize ?? 10,
+  const [localPage, setLocalPage] = React.useState<PaginationState>({
+    pageIndex: 0,
+    pageSize: PAGE_SIZE,
   });
-
-  React.useEffect(() => {
-    if (controlledPageIndex !== undefined || controlledPageSize !== undefined) {
-      setPagination((prev) => ({
-        pageIndex: controlledPageIndex ?? prev.pageIndex,
-        pageSize: controlledPageSize ?? prev.pageSize,
-      }));
-    }
-  }, [controlledPageIndex, controlledPageSize]);
+  const pageIndex = paging ? paging.pageIndex : localPage.pageIndex;
 
   const table = useReactTable({
     data,
     columns,
-    state: { sorting, globalFilter, pagination },
+    getRowId: getKey,
+    state: { sorting, pagination: { pageIndex, pageSize: PAGE_SIZE } },
     onSortingChange: setSorting,
-    onPaginationChange: (updater) => {
-      const next = typeof updater === "function" ? updater(pagination) : updater;
-      setPagination(next);
-      onPaginationChange?.(next.pageIndex, next.pageSize);
-    },
+    onPaginationChange: paging ? undefined : setLocalPage,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    getPaginationRowModel: manualPagination ? undefined : getPaginationRowModel(),
-    manualPagination,
-    pageCount: manualPagination ? pageCount : undefined,
-    globalFilterFn: "includesString",
+    getPaginationRowModel: paging ? undefined : getPaginationRowModel(),
+    manualPagination: !!paging,
+    // One page from the server cannot be sorted as if it were everything.
+    enableSorting: !paging,
+    rowCount: paging?.total,
   });
 
   const rows = table.getRowModel().rows;
-  const currentPage = pagination.pageIndex;
-  const totalPages = manualPagination
-    ? (pageCount ?? 1)
-    : table.getPageCount();
-  const rowTotal = manualPagination ? (totalRows ?? 0) : table.getFilteredRowModel().rows.length;
-  const paginationDisabled = Boolean(isPageLoading);
+  const total = paging ? paging.total : data.length;
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
-  if (isLoading) {
-    return (
-      <div className={cn("space-y-2 rounded-xl border border-border p-4", className)}>
-        <Skeleton className="h-9 w-full" />
-        <Skeleton className="h-9 w-full" />
-        <Skeleton className="h-9 w-full" />
-        <Skeleton className="h-9 w-full" />
-      </div>
-    );
+  function goTo(next: number) {
+    if (paging) paging.onChange(next);
+    else setLocalPage((p) => ({ ...p, pageIndex: next }));
+    topRef.current?.scrollIntoView({ block: "start" });
   }
-
-  if (data.length === 0 && !manualPagination && !isPageLoading) {
-    return (
-      <p
-        className={cn(
-          "rounded-xl border border-dashed border-border bg-muted/20 px-5 py-12 text-center text-sm text-muted-foreground",
-          className
-        )}
-      >
-        {resolvedEmptyLabel}
-      </p>
-    );
-  }
-
-  const skeletonRowCount = manualPagination
-    ? pagination.pageSize
-    : Math.min(pagination.pageSize, 5);
 
   return (
-    <div className={cn("space-y-4", className)}>
-      <Table>
-          <TableHeader>
-            {table.getHeaderGroups().map((hg) => (
-              <TableRow key={hg.id} className="hover:bg-transparent">
-                {hg.headers.map((header) => (
-                  <TableHead
-                    key={header.id}
-                    className={cn("whitespace-nowrap", columnAlign(header.column.columnDef.meta))}
-                  >
-                    {header.isPlaceholder
-                      ? null
-                      : flexRender(header.column.columnDef.header, header.getContext())}
-                  </TableHead>
-                ))}
-              </TableRow>
-            ))}
-          </TableHeader>
-          <TableBody
-            className={cn(
-              isRefreshing && !isPageLoading && "opacity-60 transition-opacity",
-              isRefreshing && !isPageLoading && "pointer-events-none"
-            )}
-          >
-            {isPageLoading ? (
-              <TableBodySkeleton columns={columns.length} rowCount={skeletonRowCount} />
-            ) : rows.length === 0 ? (
-              <TableRow>
-                <TableCell
-                  colSpan={columns.length}
-                  className="h-24 text-center text-muted-foreground"
-                >
-                  {manualPagination ? resolvedEmptyLabel : t("common.noMatches")}
-                </TableCell>
-              </TableRow>
-            ) : (
-              rows.map((row) => (
-                <TableRow key={row.id}>
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell
-                      key={cell.id}
-                      className={columnAlign(cell.column.columnDef.meta)}
-                    >
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+    <div ref={topRef} className="scroll-mt-[calc(var(--top-bar,0px)+1rem)]">
+      <LoadState
+        loading={!!isLoading || !!isPageLoading}
+        error={error}
+        onRetry={onRetry}
+        skeleton={<ListSkeleton rows={8} />}
+      >
+        {rows.length === 0 ? (
+          empty
+        ) : (
+          <>
+            <RowList className="md:hidden">
+              {rows.map((row) => (
+                <Row
+                  key={row.id}
+                  onClick={() => onOpen(row.original)}
+                  {...renderRow(row.original)}
+                />
+              ))}
+            </RowList>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-xs text-muted-foreground">
-          {t("business.tableShowing", {
-            from: String(rowTotal === 0 ? 0 : currentPage * pagination.pageSize + 1),
-            to: String(
-              Math.min((currentPage + 1) * pagination.pageSize, rowTotal)
-            ),
-            total: String(rowTotal),
-          })}
-        </p>
-        <div className="flex flex-wrap items-center gap-3">
-          <NativeSelect
-            value={String(pagination.pageSize)}
-            onChange={(e) => {
-              const size = Number(e.target.value);
-              table.setPageSize(size);
-              table.setPageIndex(0);
-            }}
-            disabled={paginationDisabled}
-            className="h-8 w-auto text-xs"
-            aria-label={t("business.rowsPerPage")}
-          >
-            {PAGE_SIZE_OPTIONS.map((size) => (
-              <option key={size} value={size}>
-                {t("business.rowsPerPageOption", { count: String(size) })}
-              </option>
-            ))}
-          </NativeSelect>
-          <Pagination>
-            <PaginationContent>
-              <PaginationItem>
-                <PaginationPrevious
-                  disabled={paginationDisabled || currentPage <= 0}
-                  onClick={() => table.previousPage()}
-                  aria-label={t("business.prevPage")}
-                />
-              </PaginationItem>
-              {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
-                let page: number;
-                if (totalPages <= 5) {
-                  page = i;
-                } else if (currentPage < 3) {
-                  page = i;
-                } else if (currentPage > totalPages - 4) {
-                  page = totalPages - 5 + i;
-                } else {
-                  page = currentPage - 2 + i;
-                }
-                return (
-                  <PaginationItem key={page}>
-                    <PaginationLink
-                      isActive={page === currentPage}
-                      disabled={paginationDisabled}
-                      onClick={() => table.setPageIndex(page)}
+            <div className="hidden md:block">
+              <Table>
+                <TableHeader>
+                  {table.getHeaderGroups().map((group) => (
+                    <TableRow key={group.id} className="hover:bg-transparent">
+                      {group.headers.map((header) => {
+                        const sorted = header.column.getIsSorted();
+                        const label = flexRender(
+                          header.column.columnDef.header,
+                          header.getContext()
+                        );
+                        return (
+                          <TableHead
+                            key={header.id}
+                            aria-sort={
+                              sorted ? (sorted === "asc" ? "ascending" : "descending") : undefined
+                            }
+                            className={columnAlign(header.column.columnDef.meta)}
+                          >
+                            {header.column.getCanSort() ? (
+                              <button
+                                type="button"
+                                onClick={header.column.getToggleSortingHandler()}
+                                className="-mx-1 inline-flex h-9 items-center gap-1 rounded-md px-1 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                              >
+                                {label}
+                                {sorted === "asc" ? (
+                                  <ArrowUp className="size-3.5" aria-hidden />
+                                ) : sorted === "desc" ? (
+                                  <ArrowDown className="size-3.5" aria-hidden />
+                                ) : null}
+                              </button>
+                            ) : (
+                              label
+                            )}
+                          </TableHead>
+                        );
+                      })}
+                    </TableRow>
+                  ))}
+                </TableHeader>
+                <TableBody>
+                  {rows.map((row) => (
+                    <TableRow
+                      key={row.id}
+                      tabIndex={0}
+                      className="cursor-pointer outline-none focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50"
+                      onClick={() => onOpen(row.original)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && e.target === e.currentTarget) {
+                          onOpen(row.original);
+                        }
+                      }}
                     >
-                      {page + 1}
-                    </PaginationLink>
-                  </PaginationItem>
-                );
-              })}
-              <PaginationItem>
-                <PaginationNext
-                  disabled={paginationDisabled || currentPage >= totalPages - 1}
-                  onClick={() => table.nextPage()}
-                  aria-label={t("business.nextPage")}
-                />
-              </PaginationItem>
-            </PaginationContent>
-          </Pagination>
-        </div>
-      </div>
+                      {row.getVisibleCells().map((cell) => (
+                        <TableCell
+                          key={cell.id}
+                          className={cn(columnAlign(cell.column.columnDef.meta))}
+                        >
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </>
+        )}
+      </LoadState>
+
+      {pages > 1 && !isLoading && !error ? (
+        <nav
+          aria-label={t("business.pagesLabel")}
+          className="mt-4 flex items-center justify-between gap-3"
+        >
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pageIndex <= 0 || isPageLoading}
+            onClick={() => goTo(pageIndex - 1)}
+          >
+            <ChevronLeft aria-hidden />
+            {t("business.prevPage")}
+          </Button>
+          <p className="text-sm text-muted-foreground tabular-nums">
+            {t("business.tableShowing", {
+              from: pageIndex * PAGE_SIZE + 1,
+              to: Math.min((pageIndex + 1) * PAGE_SIZE, total),
+              total,
+            })}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pageIndex >= pages - 1 || isPageLoading}
+            onClick={() => goTo(pageIndex + 1)}
+          >
+            {t("business.nextPage")}
+            <ChevronRight aria-hidden />
+          </Button>
+        </nav>
+      ) : null}
     </div>
   );
 }

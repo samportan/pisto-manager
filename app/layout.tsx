@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { Analytics } from "@vercel/analytics/react";
-import { cookies } from "next/headers";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import { I18nRoot } from "@/components/i18n-root";
 import { QueryProvider } from "@/components/query-provider";
@@ -8,11 +7,8 @@ import { SupabaseConnectionLogger } from "@/components/supabase-connection-logge
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import {
-  defaultLocale,
-  isValidLocale,
-  LOCALE_COOKIE,
-} from "@/lib/i18n/config";
+import { getMessages } from "@/lib/i18n/get-messages";
+import { getRequestLocale } from "@/lib/i18n/page-metadata";
 import "./globals.css";
 
 const fontSans = Inter({
@@ -27,36 +23,32 @@ const fontMono = JetBrains_Mono({
   display: "swap",
 });
 
-export const metadata: Metadata = {
-  title: {
-    default: "Pisto",
-    template: "%s — Pisto",
-  },
-  description: "Personal finance manager",
-  icons: {
-    icon: "/icon.svg",
-    apple: "/apple-icon.svg",
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { auth } = getMessages(await getRequestLocale());
+  return {
+    title: { default: "Pisto", template: "%s · Pisto" },
+    description: `${auth.brandLine} ${auth.brandNote}`,
+    applicationName: "Pisto",
+    appleWebApp: { capable: true, title: "Pisto", statusBarStyle: "default" },
+  };
+}
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f8f6ef" },
+    { media: "(prefers-color-scheme: dark)", color: "#0c121a" },
+  ],
 };
-
-async function getInitialLocale() {
-  const cookieStore = await cookies();
-  const value = cookieStore.get(LOCALE_COOKIE)?.value;
-  return value && isValidLocale(value) ? value : defaultLocale;
-}
 
 export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const initialLocale = await getInitialLocale();
+  const initialLocale = await getRequestLocale();
 
   return (
     <html
@@ -80,10 +72,13 @@ export default async function RootLayout({
                 <SupabaseConnectionLogger />
                 {children}
                 <Toaster
-                  richColors
                   closeButton
                   // Phones: clear the bottom menu and the action bar above it.
-                  mobileOffset={{ bottom: "calc(9rem + env(safe-area-inset-bottom))" }}
+                  mobileOffset={{
+                    bottom: "calc(8.75rem + env(safe-area-inset-bottom))",
+                    left: "0.75rem",
+                    right: "0.75rem",
+                  }}
                 />
               </TooltipProvider>
             </I18nRoot>

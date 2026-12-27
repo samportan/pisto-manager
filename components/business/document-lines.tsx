@@ -5,82 +5,73 @@ import { Check, Minus, Plus, ScanBarcode, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import type { ScanBannerFeedback } from "@/lib/barcode/scan-feedback";
 import { cn } from "@/lib/utils";
 
 export function DocumentLineList({
   hint,
   onAdd,
   addLabel,
-  quietAdd,
   onScan,
   scanLabel,
   scanDisabled,
-  feedback,
   notice,
   children,
 }: {
   hint?: string;
   onAdd: () => void;
   addLabel: string;
-  /** Outlined, for screens where saving is the one filled button. */
-  quietAdd?: boolean;
   onScan?: () => void;
   scanLabel?: string;
   scanDisabled?: boolean;
-  feedback?: { tone?: "error" | "success"; title: string; subtitle?: string } | null;
   notice?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <div className="space-y-4">
       {notice}
-      <div className={cn("grid gap-2", onScan ? "sm:grid-cols-2" : "grid-cols-1")}>
-        {onScan ? (
-          <Button
-            type="button"
-            variant="outline"
-            className="h-11"
-            disabled={scanDisabled}
-            onClick={onScan}
-          >
-            <ScanBarcode className="size-4" aria-hidden />
-            {scanLabel}
-          </Button>
-        ) : null}
+      {onScan ? (
         <Button
           type="button"
-          variant={quietAdd ? "outline" : "default"}
-          className="h-11"
-          onClick={onAdd}
+          variant="outline"
+          className="w-full"
+          disabled={scanDisabled}
+          onClick={onScan}
         >
-          <Plus className="size-4" aria-hidden />
-          {addLabel}
+          <ScanBarcode aria-hidden />
+          {scanLabel}
         </Button>
-      </div>
-      {hint ? <p className="text-sm text-muted-foreground">{hint}</p> : null}
-      {feedback ? (
-        <div
-          className={cn(
-            "flex items-start gap-3 rounded-xl px-4 py-3",
-            feedback.tone === "error"
-              ? "bg-destructive text-destructive-foreground"
-              : "bg-success text-success-foreground"
-          )}
-          role="status"
-          aria-live="polite"
-        >
-          {feedback.tone === "success" ? (
-            <Check className="mt-0.5 size-5 shrink-0" aria-hidden />
-          ) : null}
-          <div className="min-w-0">
-            <p className="truncate text-sm font-medium">{feedback.title}</p>
-            {feedback.subtitle ? (
-              <p className="text-sm opacity-90">{feedback.subtitle}</p>
-            ) : null}
-          </div>
-        </div>
       ) : null}
-      <ul className="divide-y divide-border">{children}</ul>
+      {hint ? <p className="hidden text-sm text-muted-foreground md:block">{hint}</p> : null}
+      <ul className="divide-y divide-border border-b border-border">{children}</ul>
+      <Button type="button" variant="outline" className="w-full" onClick={onAdd}>
+        <Plus aria-hidden />
+        {addLabel}
+      </Button>
+    </div>
+  );
+}
+
+/** The answer to the last scan, in words and in color. */
+export function ScanNotice({ feedback }: { feedback: ScanBannerFeedback | null }) {
+  if (!feedback) return null;
+  const failed = feedback.tone === "error";
+  return (
+    <div
+      className={cn(
+        "flex items-start gap-3 rounded-xl px-4 py-3",
+        failed
+          ? "bg-destructive text-destructive-foreground"
+          : "bg-success text-success-foreground"
+      )}
+      role="status"
+      aria-live="polite"
+    >
+      {failed ? null : <Check className="mt-0.5 size-5 shrink-0" aria-hidden />}
+      <div className="min-w-0">
+        <p className="text-base font-medium leading-snug">{feedback.title}</p>
+        {feedback.subtitle ? <p className="text-sm">{feedback.subtitle}</p> : null}
+      </div>
     </div>
   );
 }
@@ -144,7 +135,7 @@ export function DocumentLineRead({
   return (
     <li className="flex items-baseline justify-between gap-4 py-3">
       <div className="min-w-0">
-        <p className="truncate font-medium">{name}</p>
+        <p className="font-medium [overflow-wrap:anywhere]">{name}</p>
         <p className="text-sm text-muted-foreground tabular-nums">{detail}</p>
       </div>
       <p className="shrink-0 text-base font-medium tabular-nums">{total}</p>

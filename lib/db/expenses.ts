@@ -152,3 +152,10 @@ export async function softDeleteExpense(id: string): Promise<void> {
 }
 
 export const deleteExpense = softDeleteExpense;
+
+/** Undo of a removal: the row was only marked, never erased. */
+export async function restoreExpense(id: string): Promise<void> {
+  const supabase = createClient();
+  const { error } = await supabase.from("expenses").update({ deleted_at: null }).eq("id", id);
+  if (error) throw error;
+}

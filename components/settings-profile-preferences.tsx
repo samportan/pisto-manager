@@ -1,175 +1,176 @@
 "use client";
 
 import * as React from "react";
+import { Plus } from "lucide-react";
+import { useTheme } from "next-themes";
+import { CreateOrganizationSheet } from "@/components/create-organization-sheet";
+import { PageHeader } from "@/components/business/page-header";
+import { SignOutButton } from "@/components/sign-out-button";
+import { Button } from "@/components/ui/button";
+import { LoadFailed } from "@/components/ui/load-state";
+import { SegmentedControl } from "@/components/ui/segmented";
+import { NativeSelect } from "@/components/ui/select-native";
+import { useActiveOrganization } from "@/hooks/useActiveOrganization";
+import { useAppToast } from "@/hooks/useAppToast";
 import { useAuthUserId } from "@/hooks/useAuthUserId";
 import { useProfile } from "@/hooks/useProfile";
 import { useT } from "@/hooks/useTranslations";
 import { useUserPreferences } from "@/hooks/useUserPreferences";
-import { SignOutButton } from "@/components/sign-out-button";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
-import { type Locale } from "@/lib/i18n/config";
 import { updateProfile } from "@/lib/db/profile";
-
-type SettingsProfilePreferencesProps = {
-  email: string | null;
-  initials: string;
-};
+import { type Locale } from "@/lib/i18n/config";
 
 const CURRENCIES = ["USD", "MXN", "EUR", "COP", "GTQ"] as const;
+const THEMES = ["light", "dark", "system"] as const;
 
-export function SettingsProfilePreferences({
-  email,
-  initials,
-}: SettingsProfilePreferencesProps) {
+/** Setting name and explanation on one side, its control on the other. */
+function SettingRow({
+  title,
+  hint,
+  htmlFor,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  htmlFor?: string;
+  children: React.ReactNode;
+}) {
+  const Title = htmlFor ? "label" : "h2";
+  return (
+    <section className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between sm:gap-8">
+      <div className="min-w-0">
+        <Title htmlFor={htmlFor} className="text-base font-medium">
+          {title}
+        </Title>
+        {hint ? <p className="mt-0.5 text-sm text-muted-foreground">{hint}</p> : null}
+      </div>
+      <div className="shrink-0 *:w-full sm:w-64">{children}</div>
+    </section>
+  );
+}
+
+export function SettingsProfilePreferences({ email }: { email: string | null }) {
   const { t } = useT();
+  const toast = useAppToast();
   const { userId } = useAuthUserId();
   const { profile, isLoading, error, refetch } = useProfile();
   const { locale, setLocale } = useUserPreferences();
+  const { theme, setTheme } = useTheme();
+  const { activeOrg, organizations, setWorkspace } = useActiveOrganization();
   const [saving, setSaving] = React.useState(false);
-  const [saveError, setSaveError] = React.useState<string | null>(null);
+  const [createOpen, setCreateOpen] = React.useState(false);
+  // The saved theme is only known in the browser.
+  const mounted = React.useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
 
-  const displayName =
-    profile?.first_name?.trim() ||
-    (email ? email.split("@")[0] : null) ||
-    t("settings.account");
-
-  async function handleCurrencyChange(currency: string) {
-    if (!userId) return;
+  async function save(change: () => Promise<unknown>) {
     setSaving(true);
-    setSaveError(null);
     try {
-      await updateProfile(userId, { base_currency: currency });
-      await refetch();
-    } catch (e) {
-      setSaveError(e instanceof Error ? e.message : String(e));
+      await change();
+      toast.success("settings.saved");
+    } catch (err) {
+      toast.errorFrom(err);
     } finally {
       setSaving(false);
     }
   }
 
-  async function handleLocaleChange(next: Locale) {
-    setSaveError(null);
-    try {
-      await setLocale(next);
-    } catch (e) {
-      setSaveError(e instanceof Error ? e.message : String(e));
-    }
-  }
-
   return (
-    <>
-      <section className="mt-8 rounded-xl border border-border bg-card p-6">
-        <div className="flex items-center gap-4">
-          <Avatar className="size-14 bg-primary/20 text-primary">
-            <AvatarFallback className="text-sm font-bold">
-              {initials}
-            </AvatarFallback>
-          </Avatar>
-          <div className="min-w-0 flex-1">
-            <p className="truncate font-semibold text-foreground">{displayName}</p>
-            {email ? (
-              <p className="truncate text-sm text-muted-foreground">{email}</p>
-            ) : (
-              <p className="text-sm text-warning">{t("settings.supabaseNotConfigured")}</p>
-            )}
-            {email && (
-              <p className="mt-2 text-xs text-muted-foreground">
-                {isLoading && t("common.loading")}
-                {!isLoading && error && (
-                  <span className="text-destructive">
-                    {t("settings.profileError", { message: error.message })}
-                  </span>
-                )}
-                {!isLoading && !error && profile && (
-                  <span>{t("settings.profileLoaded")}</span>
-                )}
-                {!isLoading && !error && !profile && email && (
-                  <span>
-                    {t("settings.noProfile")}{" "}
-                    <button
-                      type="button"
-                      onClick={() => void refetch()}
-                      className="font-medium text-primary underline underline-offset-2 hover:no-underline"
-                    >
-                      {t("common.retry")}
-                    </button>
-                  </span>
-                )}
-              </p>
-            )}
-          </div>
-        </div>
-      </section>
+    <div className="mx-auto w-full max-w-2xl px-4 py-6 sm:px-6 md:py-8">
+      <PageHeader title={t("settings.title")} className="mb-2" />
 
-      <section className="mt-6 rounded-xl border border-border bg-card p-6">
-        <h2 className="text-base font-semibold text-foreground">{t("settings.language")}</h2>
-        <p className="mt-2 text-sm text-muted-foreground">{t("settings.languageHint")}</p>
-        <div className="mt-4 flex gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant={locale === "es" ? "default" : "outline"}
-            onClick={() => void handleLocaleChange("es")}
+      <div className="divide-y divide-border">
+        <SettingRow
+          title={t("settings.store")}
+          hint={organizations.length > 1 ? t("settings.storeHint") : undefined}
+          htmlFor={organizations.length > 1 ? "settings-store" : undefined}
+        >
+          {organizations.length > 1 ? (
+            <NativeSelect
+              id="settings-store"
+              value={activeOrg.kind === "business" ? activeOrg.id : ""}
+              onChange={(e) => setWorkspace("business", e.target.value)}
+            >
+              {organizations.map((org) => (
+                <option key={org.id} value={org.id}>
+                  {org.name}
+                </option>
+              ))}
+            </NativeSelect>
+          ) : (
+            <p className="text-base break-words sm:text-right">
+              {activeOrg.kind === "business" ? activeOrg.name : t("nav.noBusiness")}
+            </p>
+          )}
+        </SettingRow>
+
+        <SettingRow title={t("settings.appearance")} hint={t("settings.appearanceHint")}>
+          <SegmentedControl
+            label={t("settings.appearance")}
+            value={mounted ? ((theme ?? "system") as (typeof THEMES)[number]) : null}
+            onChange={setTheme}
+            options={THEMES.map((value) => ({ value, label: t(`settings.theme.${value}`) }))}
+          />
+        </SettingRow>
+
+        <SettingRow title={t("settings.language")} hint={t("settings.languageHint")}>
+          <SegmentedControl
+            label={t("settings.language")}
+            value={locale}
+            onChange={(next: Locale) => void save(() => setLocale(next))}
+            options={[
+              { value: "es", label: "Español" },
+              { value: "en", label: "English" },
+            ]}
+          />
+        </SettingRow>
+
+        {error ? (
+          <LoadFailed className="my-5" onRetry={() => void refetch()} />
+        ) : (
+          <SettingRow
+            title={t("settings.currency")}
+            hint={t("settings.currencyHint")}
+            htmlFor="settings-currency"
           >
-            Español
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={locale === "en" ? "default" : "outline"}
-            onClick={() => void handleLocaleChange("en")}
-          >
-            English
-          </Button>
-        </div>
-      </section>
+            <NativeSelect
+              id="settings-currency"
+              disabled={isLoading || saving || !userId}
+              value={profile?.base_currency ?? "USD"}
+              onChange={(e) => {
+                const currency = e.target.value;
+                if (!userId) return;
+                void save(async () => {
+                  await updateProfile(userId, { base_currency: currency });
+                  await refetch();
+                });
+              }}
+            >
+              {CURRENCIES.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </NativeSelect>
+          </SettingRow>
+        )}
 
-      <section className="mt-6 rounded-xl border border-border bg-card p-6">
-        <h2 className="text-base font-semibold text-foreground">{t("settings.appearance")}</h2>
-        <p className="mt-2 text-sm text-muted-foreground">{t("settings.appearanceHint")}</p>
-        <p className="mt-3 text-sm font-medium text-foreground">
-          {isLoading && "…"}
-          {!isLoading && (profile?.theme_preference ?? "—")}
-        </p>
-      </section>
-
-      <section className="mt-6 rounded-xl border border-border bg-card p-6">
-        <h2 className="text-base font-semibold text-foreground">{t("settings.region")}</h2>
-        <p className="mt-2 text-sm text-muted-foreground">{t("settings.regionHint")}</p>
-        {saveError ? (
-          <p className="mt-2 text-sm text-destructive" role="alert">{saveError}</p>
-        ) : null}
-        <dl className="mt-4 space-y-3 text-sm">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <dt className="text-muted-foreground">{t("settings.currency")}</dt>
-            <dd>
-              <select
-                className="rounded-lg border border-border bg-card px-3 py-2 text-sm"
-                disabled={isLoading || saving || !userId}
-                value={profile?.base_currency ?? "USD"}
-                onChange={(e) => void handleCurrencyChange(e.target.value)}
-              >
-                {CURRENCIES.map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
-            </dd>
-          </div>
-          <div className="flex items-center justify-between gap-4">
-            <dt className="text-muted-foreground">{t("settings.locale")}</dt>
-            <dd className="font-semibold text-foreground">{locale === "es" ? "es" : "en"}</dd>
-          </div>
-        </dl>
-      </section>
-
-      <Separator className="my-8 bg-border/50" />
-
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-muted-foreground">{t("settings.signOutHint")}</p>
-        <SignOutButton className="bg-muted text-foreground transition-colors hover:bg-muted/80" />
+        <SettingRow title={t("settings.account")} hint={email ?? undefined}>
+          <SignOutButton />
+        </SettingRow>
       </div>
-    </>
+
+      <Button variant="ghost" className="mt-2 -ml-4" onClick={() => setCreateOpen(true)}>
+        <Plus aria-hidden />
+        {t("settings.addStore")}
+      </Button>
+      <CreateOrganizationSheet
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        onCreated={(id) => setWorkspace("business", id)}
+      />
+    </div>
   );
 }

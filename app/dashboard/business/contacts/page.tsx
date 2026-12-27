@@ -1,10 +1,7 @@
-import type { Metadata } from "next";
+import { pageTitle } from "@/lib/i18n/page-metadata";
 import { ContactsView } from "@/components/business/contacts-view";
 
-export const metadata: Metadata = {
-  title: "Contacts",
-  description: "Customers and suppliers",
-};
+export const generateMetadata = pageTitle((m) => m.nav.contacts);
 
 export default function ContactsPage() {
   return <ContactsView />;

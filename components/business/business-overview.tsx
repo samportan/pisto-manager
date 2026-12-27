@@ -1,28 +1,21 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import * as React from "react";
 import Link from "next/link";
-import {
-  AlertTriangle,
-  Boxes,
-  HandCoins,
-  House,
-  Package,
-  Receipt,
-  ShoppingCart,
-  TrendingUp,
-  Wallet,
-} from "lucide-react";
+import { Boxes, House, Receipt } from "lucide-react";
 
-import { PeriodFilter } from "@/components/analytics/period-filter";
+import { PeriodFilter, usePeriodWords } from "@/components/analytics/period-filter";
+import { Answer, Change } from "@/components/business/answer";
 import {
   BusinessRevenuePurchasesChart,
   HorizontalBarChart,
 } from "@/components/business/business-overview-charts";
 import { CashBalance } from "@/components/business/cash-balance";
 import { PageHeader } from "@/components/business/page-header";
-import { StatCard, StatCardSkeleton } from "@/components/business/stat-card";
-import { Badge } from "@/components/ui/badge";
+import { Row, RowList, Section } from "@/components/business/rows";
+import { AnswerSkeleton } from "@/components/skeletons";
+import { Button } from "@/components/ui/button";
+import { LoadState } from "@/components/ui/load-state";
 import { useBusinessOverview } from "@/hooks/useBusinessAnalytics";
 import { useT } from "@/hooks/useTranslations";
 import { percentChange } from "@/lib/analytics/personal";
@@ -31,539 +24,330 @@ import {
   monthToInsightsPeriod,
   type InsightsPeriod,
 } from "@/lib/analytics/shared";
+import type { BusinessOverviewData, BusinessPnl } from "@/lib/db/analytics";
 import { formatMoneyDisplay } from "@/lib/format-money";
 import { isOutOfStock } from "@/lib/stock";
-import {
-  BUSINESS_TIMEZONE,
-  calendarMonthKey,
-  formatZonedMonthYear,
-} from "@/lib/timezone";
+import { BUSINESS_TIMEZONE, calendarMonthKey } from "@/lib/timezone";
 import { cn } from "@/lib/utils";
 
-function PnlRow({
-  label,
-  value,
-  fmt,
-  tone = "default",
-  hint,
-  emphasis = false,
-  shareOf,
-}: {
-  label: string;
-  value: number;
-  fmt: (v: number) => string;
-  tone?: "default" | "minus" | "result";
-  hint?: string;
-  emphasis?: boolean;
-  shareOf?: number;
-}) {
-  const width =
-    shareOf && shareOf > 0 ? Math.min(100, (Math.abs(value) / shareOf) * 100) : 0;
-  return (
-    <div
-      className={cn(
-        "flex items-start justify-between gap-3 py-2.5",
-        emphasis && "border-t border-border pt-3"
-      )}
-    >
-      <div className="min-w-0 flex-1">
-        <p
-          className={cn(
-            "text-sm",
-            emphasis ? "font-semibold" : "text-muted-foreground",
-            tone === "minus" && !emphasis && "text-muted-foreground"
-          )}
-        >
-          {tone === "minus" ? `− ${label}` : tone === "result" ? `= ${label}` : `+ ${label}`}
-        </p>
-        {hint ? <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p> : null}
-        {shareOf != null && !emphasis ? (
-          <div className="mt-1.5 h-1.5 max-w-[12rem] overflow-hidden rounded-full bg-muted">
-            <div
-              className={cn(
-                "h-full rounded-full",
-                tone === "minus" ? "bg-warning" : "bg-success"
-              )}
-              style={{ width: `${width}%` }}
-            />
-          </div>
-        ) : null}
-      </div>
-      <p
-        className={cn(
-          "shrink-0 tabular-nums text-sm",
-          emphasis ? "text-base font-bold" : "font-medium",
-          value < 0 && "text-destructive"
-        )}
-      >
-        {fmt(value)}
-      </p>
-    </div>
-  );
-}
+type Fmt = (v: number) => string;
+
+const LOW_STOCK_HREF = "/dashboard/business/products?stock=low";
+
+const RECORD_ACTIONS = [
+  { href: "/dashboard/business/purchases/new", label: "business.actionPurchase", icon: Boxes },
+  { href: "/dashboard/business/expenses?nuevo=1", label: "business.actionExpense", icon: Receipt },
+  { href: "/dashboard/business/sell?modo=casa", label: "business.actionHouse", icon: House },
+] as const;
 
 export function BusinessOverview() {
   const { t, intlLocale, currency } = useT();
-  const fmt = (v: number) => formatMoneyDisplay(v, { currency, locale: intlLocale });
-  const [period, setPeriod] = useState<InsightsPeriod>("this_month");
-  const { data, isLoading } = useBusinessOverview(period);
-
-  const chartMonths = useMemo(() => {
-    if (!data) return [];
-    return data.series.map((m) => {
-      const [y, mo] = m.key.split("-").map(Number);
-      const labelDate = new Date(Date.UTC(y, mo - 1, 15, 12, 0, 0));
-      return {
-        key: m.key,
-        label: labelDate.toLocaleDateString(undefined, {
-          month: "short",
-          year: "2-digit",
-          timeZone: BUSINESS_TIMEZONE,
-        }),
-        revenue: m.revenue,
-        purchases: m.purchases,
-      };
-    });
-  }, [data]);
-
-  const topProducts = useMemo(
-    () =>
-      (data?.topProducts ?? []).map((item) => ({
-        name: item.productName,
-        total: item.revenue,
-      })),
-    [data]
+  const fmt = React.useCallback<Fmt>(
+    (v) => formatMoneyDisplay(v, { currency, locale: intlLocale }),
+    [currency, intlLocale]
   );
-
-  const viewingMonth = insightsPeriodToMonth(period);
-  const activeMonthKey = viewingMonth
-    ? calendarMonthKey(viewingMonth.year, viewingMonth.month)
-    : undefined;
-
-  const lowStockCount = data?.lowStockCount ?? 0;
-  const lowStockPreview = data?.lowStockPreview ?? [];
-  const lowStockHref = "/dashboard/business/products?stock=low";
-  const month = data?.monthTotals;
-  const prev = data?.prevTotals;
-  const pnl = data?.pnl;
-  const cash = data?.cashPosition;
-  const cashIn = cash ? cash.cashIncome + cash.bankIncome : 0;
-  const cashOut = cash ? cash.inventoryPurchases + cash.totalExpenses : 0;
-
-  const revenueDelta = prev ? percentChange(month?.revenue ?? 0, prev.revenue) : null;
-  // A percentage means nothing when the previous month was a loss or zero.
-  const profitDelta =
-    prev && prev.storeProfit > 0
-      ? percentChange(pnl?.storeProfit ?? 0, prev.storeProfit)
-      : null;
-
-  const notes: string[] = [];
-  if (pnl) {
-    if (pnl.creditPending > 0) {
-      notes.push(t("business.pnlNoteCredit", { amount: fmt(pnl.creditPending) }));
-    }
-    if (pnl.cogsEstimated > 0) {
-      notes.push(t("business.pnlNoteEstimated", { amount: fmt(pnl.cogsEstimated) }));
-    }
-    if (pnl.missingCostLines > 0) {
-      notes.push(t("business.pnlNoteMissingCost", { count: pnl.missingCostLines }));
-    }
-    if (pnl.inventoryAdjustments >= 0.005) {
-      notes.push(t("business.pnlNoteShortage", { amount: fmt(pnl.inventoryAdjustments) }));
-    } else if (pnl.inventoryAdjustments <= -0.005) {
-      notes.push(t("business.pnlNoteSurplus", { amount: fmt(-pnl.inventoryAdjustments) }));
-    }
-    if (pnl.personalUseGoods >= 0.005) {
-      notes.push(t("business.pnlNotePersonalGoods", { amount: fmt(pnl.personalUseGoods) }));
-    }
-  }
+  const [period, setPeriod] = React.useState<InsightsPeriod>("this_month");
+  const { data, isLoading, error, refetch } = useBusinessOverview(period);
+  const today = useBusinessOverview("today");
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6">
-      <PageHeader
-        title={t("business.overviewTitle")}
-        description={t("business.overviewSubtitle")}
-        className="mb-0"
-      />
+    <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 md:py-8">
+      <PageHeader title={t("nav.overview")} className="mb-5" />
+      <PeriodFilter value={period} onChange={setPeriod} className="mb-7" />
 
-      <PeriodFilter
-        value={period}
-        onChange={setPeriod}
-        presets={["this_month", "last_month", "last_30_days", "all_time"]}
-        className="mt-6"
-      />
+      <LoadState
+        loading={isLoading}
+        error={error}
+        onRetry={() => void refetch()}
+        skeleton={<AnswerSkeleton />}
+      >
+        {data ? (
+          <Overview
+            data={data}
+            soldToday={today.data?.monthTotals.revenue}
+            period={period}
+            onPeriodChange={setPeriod}
+            fmt={fmt}
+          />
+        ) : null}
+      </LoadState>
+    </div>
+  );
+}
 
-      <section className="mt-8 border-b border-border pb-6">
-        <p className="text-sm text-muted-foreground">{t("business.pnlStoreProfit")}</p>
-        {isLoading || !pnl ? (
-          <div className="mt-2 h-12 w-48 animate-pulse rounded-lg bg-muted/50" />
-        ) : (
-          <div className="mt-2 flex flex-wrap items-baseline gap-3">
-            <p
-              className={cn(
-                "font-display text-5xl tabular-nums tracking-[-0.03em] sm:text-6xl",
-                pnl.storeProfit < 0 ? "text-destructive" : "text-primary"
-              )}
-            >
-              {fmt(pnl.storeProfit)}
-            </p>
-            {profitDelta != null ? (
-              <span className="text-sm text-muted-foreground">
-                <span
-                  className={cn(
-                    "font-medium tabular-nums",
-                    profitDelta > 0
-                      ? "text-success"
-                      : profitDelta < 0
-                        ? "text-destructive"
-                        : ""
-                  )}
-                >
-                  {profitDelta > 0 ? "↑" : profitDelta < 0 ? "↓" : "—"} {Math.abs(profitDelta).toFixed(0)}%
-                </span>{" "}
-                {t("business.vsPreviousPeriod")}
-              </span>
-            ) : null}
-          </div>
-        )}
-        <p className="mt-2 text-sm text-muted-foreground">
-          {pnl && !isLoading
-            ? t("business.overviewHeroHint", {
+function Overview({
+  data,
+  soldToday,
+  period,
+  onPeriodChange,
+  fmt,
+}: {
+  data: BusinessOverviewData;
+  soldToday?: number;
+  period: InsightsPeriod;
+  onPeriodChange: (period: InsightsPeriod) => void;
+  fmt: Fmt;
+}) {
+  const { t, intlLocale } = useT();
+  const when = usePeriodWords()(period);
+  const { pnl, cashPosition: cash, prevTotals: prev } = data;
+  const lost = pnl.storeProfit < 0;
+  // A percentage means nothing when the previous month was a loss or zero.
+  const change =
+    prev && prev.storeProfit > 0 && !lost
+      ? percentChange(pnl.storeProfit, prev.storeProfit)
+      : null;
+
+  const viewing = insightsPeriodToMonth(period);
+  const activeMonthKey = viewing ? calendarMonthKey(viewing.year, viewing.month) : undefined;
+  const chartMonths = data.series.map((m) => {
+    const [y, mo] = m.key.split("-").map(Number);
+    return {
+      key: m.key,
+      label: new Date(Date.UTC(y, mo - 1, 15, 12)).toLocaleDateString(intlLocale, {
+        month: "short",
+        timeZone: BUSINESS_TIMEZONE,
+      }),
+      revenue: m.revenue,
+      purchases: m.purchases,
+    };
+  });
+
+  return (
+    <div className="grid grid-cols-1 gap-9 lg:grid-cols-2 lg:gap-x-10">
+      <div className="space-y-9">
+        <Answer
+          label={t(lost ? "business.answerLost" : "business.answerEarned", { when })}
+          figure={fmt(Math.abs(pnl.storeProfit))}
+          negative={lost}
+        >
+          {change != null ? (
+            <Change
+              value={change}
+              more={t("business.moreThanBefore")}
+              less={t("business.lessThanBefore")}
+            />
+          ) : null}
+          {pnl.personalExpenses > 0 ? (
+            <p>
+              {t("business.answerAfterDraws", {
                 withdrawals: fmt(pnl.personalExpenses),
                 net: fmt(pnl.netProfit),
-              })
-            : null}
-        </p>
-      </section>
+              })}
+            </p>
+          ) : null}
+        </Answer>
 
-      <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {isLoading || !month || !pnl || !cash ? (
-          <>
-            <StatCardSkeleton />
-            <StatCardSkeleton />
-            <StatCardSkeleton />
-            <StatCardSkeleton />
-          </>
-        ) : (
-          <>
-            <StatCard
-              title={t("business.revenue")}
-              value={fmt(month.revenue)}
-              icon={TrendingUp}
-              tone="positive"
-              delta={revenueDelta}
-              deltaLabel={t("business.vsPreviousPeriod")}
-              href="/dashboard/business/sales"
-            />
-            <StatCard
-              title={t("business.accountsReceivable")}
-              value={fmt(data?.accountsReceivable ?? 0)}
-              icon={HandCoins}
-              hint={t("business.accountsReceivableHint")}
-            />
-            <StatCard
-              title={t("business.cashAvailableBalance")}
-              value={cash.countedAt ? fmt(cash.availableBalance) : "—"}
-              icon={Wallet}
-              tone={cash.countedAt && cash.availableBalance < 0 ? "danger" : "default"}
-              hint={cash.countedAt ? undefined : t("business.cashNotCounted")}
+        <nav aria-label={t("business.actionsLabel")} className="grid grid-cols-3 gap-2">
+          {RECORD_ACTIONS.map(({ href, label, icon: Icon }) => (
+            <Button
+              key={href}
+              variant="outline"
+              className="h-auto min-h-16 flex-col gap-1.5 px-1 py-2.5 text-center whitespace-normal"
+              render={<Link href={href} />}
+            >
+              <Icon className="size-5" aria-hidden />
+              {t(label)}
+            </Button>
+          ))}
+        </nav>
+
+        <Section title={t("business.nowTitle")}>
+          <RowList>
+            {soldToday != null ? (
+              <Row
+                title={t("business.soldToday")}
+                value={fmt(soldToday)}
+                href="/dashboard/business/sales"
+              />
+            ) : null}
+            <Row
+              title={t(cash.countedAt ? "business.shouldHave" : "business.cashNotCounted")}
+              detail={cash.countedAt ? undefined : t("business.cashNotCountedShort")}
+              value={cash.countedAt ? fmt(cash.availableBalance) : undefined}
+              tone={cash.countedAt && cash.availableBalance < 0 ? "out" : "default"}
               href="#cash"
             />
-            <StatCard
-              title={t("business.lowStockItems")}
-              value={String(lowStockCount)}
-              icon={AlertTriangle}
-              tone={lowStockCount > 0 ? "danger" : "default"}
-              href={lowStockHref}
+            <Row
+              title={t("business.accountsReceivable")}
+              value={fmt(data.accountsReceivable)}
+              href="/dashboard/business/contacts?deuda=1"
             />
-          </>
-        )}
-      </div>
+            <Row
+              title={t("business.lowStockItems")}
+              value={t(
+                data.lowStockCount === 1 ? "business.productCountOne" : "business.productCount",
+                { count: data.lowStockCount }
+              )}
+              href={LOW_STOCK_HREF}
+            />
+          </RowList>
+        </Section>
 
-      <div className="mt-6 grid gap-4 lg:grid-cols-2">
-        <section className="rounded-xl border border-border bg-card p-5">
-          <h2 className="text-base font-medium tracking-tight">{t("business.pnlTitle")}</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">{t("business.pnlSubtitle")}</p>
-          {isLoading || !pnl ? (
-            <div className="mt-4 h-56 animate-pulse rounded-lg bg-muted/50" />
-          ) : (
-            <div className="mt-2 divide-y divide-border/70">
-              <PnlRow
-                label={t("business.pnlRevenue")}
-                value={pnl.revenue}
-                fmt={fmt}
-                shareOf={pnl.revenue}
-              />
-              <PnlRow
-                label={t("business.pnlCogs")}
-                value={pnl.cogs}
-                fmt={fmt}
-                tone="minus"
-                shareOf={pnl.revenue}
-              />
-              <PnlRow
-                label={t("business.pnlGrossProfit")}
-                value={pnl.grossProfit}
-                fmt={fmt}
-                tone="result"
-                emphasis
-              />
-              <PnlRow
-                label={t("business.pnlOperatingExpenses")}
-                value={pnl.operatingExpenses}
-                fmt={fmt}
-                tone="minus"
-                shareOf={pnl.revenue}
-              />
-              <PnlRow
-                label={t("business.pnlFinancialExpenses")}
-                value={pnl.financialExpenses}
-                fmt={fmt}
-                tone="minus"
-                shareOf={pnl.revenue}
-              />
-              <PnlRow
-                label={t("business.pnlStoreProfit")}
-                value={pnl.storeProfit}
-                fmt={fmt}
-                tone="result"
-                hint={t("business.pnlStoreProfitHint")}
-                emphasis
-              />
-              <PnlRow
-                label={t("business.pnlPersonalExpenses")}
-                value={pnl.personalExpenses}
-                fmt={fmt}
-                tone="minus"
-                shareOf={pnl.revenue}
-              />
-              <PnlRow
-                label={t("business.pnlNetProfit")}
-                value={pnl.netProfit}
-                fmt={fmt}
-                tone="result"
-                emphasis
-              />
-              {notes.length > 0 ? (
-                <ul className="space-y-1.5 pt-3 text-xs text-muted-foreground">
-                  {notes.map((note) => (
-                    <li key={note}>{note}</li>
-                  ))}
-                </ul>
-              ) : null}
-            </div>
-          )}
-        </section>
-
-        <section id="cash" className="scroll-mt-20 rounded-xl border border-border bg-card p-5">
-          <h2 className="text-base font-medium tracking-tight">{t("business.cashPositionTitle")}</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            {t("business.cashPositionSubtitle")}
-          </p>
-          {isLoading || !cash ? (
-            <div className="mt-4 h-56 animate-pulse rounded-lg bg-muted/50" />
-          ) : (
-            <div className="mt-4 space-y-4">
-              <CashBalance cash={cash} fmt={fmt} />
-              <p className="text-xs font-medium text-muted-foreground">
-                {t("business.cashPeriodMovements")}
-              </p>
-              <div className="grid grid-cols-2 gap-2">
-                <div className="rounded-lg border border-border px-3 py-2">
-                  <p className="text-xs text-muted-foreground">{t("business.cashInTotal")}</p>
-                  <p className="mt-0.5 font-semibold tabular-nums text-success">
-                    {fmt(cashIn)}
-                  </p>
-                </div>
-                <div className="rounded-lg border border-border px-3 py-2">
-                  <p className="text-xs text-muted-foreground">{t("business.cashOutTotal")}</p>
-                  <p className="mt-0.5 font-semibold tabular-nums text-warning">
-                    {fmt(cashOut)}
-                  </p>
-                </div>
-              </div>
-              <dl className="space-y-2 text-sm">
-                <div className="flex justify-between gap-3">
-                  <dt className="text-muted-foreground">{t("business.cashIncome")}</dt>
-                  <dd className="tabular-nums font-medium">{fmt(cash.cashIncome)}</dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-muted-foreground">{t("business.bankIncome")}</dt>
-                  <dd className="tabular-nums font-medium">{fmt(cash.bankIncome)}</dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-muted-foreground">{t("business.cashInventoryOut")}</dt>
-                  <dd className="tabular-nums font-medium">
-                    {fmt(cash.inventoryPurchases)}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-muted-foreground">{t("business.cashExpensesOut")}</dt>
-                  <dd className="tabular-nums font-medium">{fmt(cash.totalExpenses)}</dd>
-                </div>
-              </dl>
-              {cash.recurringExpenseCount > 0 ? (
-                <p className="text-xs text-muted-foreground">
-                  {t("business.recurringExpensesAlert", {
-                    count: cash.recurringExpenseCount,
-                  })}
-                </p>
-              ) : null}
-              <Link
-                href="/dashboard/business/expenses"
-                className="inline-flex text-xs font-medium text-primary underline-offset-4 hover:underline"
+        {data.lowStockCount > 0 ? (
+          <Section
+            title={t("business.lowStockAlertTitle")}
+            action={
+              <Button
+                variant="ghost"
+                className="-mr-4 -mb-2"
+                render={<Link href={LOW_STOCK_HREF} />}
               >
-                {t("business.newExpense")}
-              </Link>
-            </div>
-          )}
-        </section>
-      </div>
-
-      {!isLoading && lowStockCount > 0 ? (
-        <section className="mt-6 rounded-xl border border-destructive/30 bg-card p-4">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <h2 className="text-base font-medium tracking-tight text-destructive">
-                {t("business.lowStockAlertTitle")}
-              </h2>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                {t("business.lowStockAlertSubtitle")}
-              </p>
-            </div>
-            <Link
-              href={lowStockHref}
-              className="text-xs font-medium text-primary underline-offset-4 hover:underline"
-            >
-              {t("business.lowStockViewAll")}
-            </Link>
-          </div>
-          <ul className="mt-4 divide-y divide-border">
-            {lowStockPreview.map((product) => {
-              const out = isOutOfStock(product);
-              return (
-                <li
+                {t("business.lowStockViewAll")}
+              </Button>
+            }
+          >
+            <RowList>
+              {data.lowStockPreview.map((product) => (
+                <Row
                   key={product.id}
-                  className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{product.name}</p>
-                    <p className="text-xs text-muted-foreground tabular-nums">
-                      {t("business.stockVsMin", {
-                        stock: product.stock,
-                        min: product.min_stock ?? 0,
-                      })}{" "}
-                      {t(`business.uom.${product.unit_of_measure ?? "unit"}`)}
-                    </p>
-                  </div>
-                  <Badge variant="destructive" className="shrink-0 text-[0.65rem]">
-                    {out ? t("business.outOfStock") : t("business.low")}
-                  </Badge>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ) : null}
-
-      <div className="mt-6 grid gap-4 lg:grid-cols-2">
-        <section className="rounded-xl border border-border bg-card p-5">
-          <h2 className="text-base font-medium tracking-tight">{t("business.revenueVsPurchases")}</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">{t("business.chartClickMonth")}</p>
-          <div className="mt-4">
-            {isLoading ? (
-              <div className="h-[200px] animate-pulse rounded-lg bg-muted/50" />
-            ) : (
-              <BusinessRevenuePurchasesChart
-                data={chartMonths}
-                activeKey={activeMonthKey}
-                onSelectMonth={(key) => {
-                  const [y, mo] = key.split("-").map(Number);
-                  setPeriod(monthToInsightsPeriod(y, mo));
-                }}
-              />
-            )}
-          </div>
-        </section>
-
-        <section className="rounded-xl border border-border bg-card p-5">
-          <h2 className="text-base font-medium tracking-tight">{t("business.topProductsPeriod")}</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground capitalize">
-            {period === "all_time"
-              ? t("business.periodAllTime")
-              : period === "last_30_days"
-                ? t("business.period30Days")
-                : period === "today"
-                  ? t("business.periodToday")
-                  : viewingMonth
-                    ? formatZonedMonthYear(viewingMonth.year, viewingMonth.month, intlLocale)
-                    : t("business.thisMonth")}
-          </p>
-          <div className="mt-4">
-            {isLoading ? (
-              <div className="h-[200px] animate-pulse rounded-lg bg-muted/50" />
-            ) : (
-              <HorizontalBarChart
-                data={topProducts}
-                emptyLabel={t("business.noSalesInPeriod")}
-              />
-            )}
-          </div>
-        </section>
+                  title={product.name}
+                  detail={t("business.lowStockWarnAt", { min: product.min_stock ?? 0 })}
+                  value={
+                    <span className="text-sm font-medium">
+                      {isOutOfStock(product)
+                        ? t("business.outOfStock")
+                        : t("business.leftCount", { count: product.stock })}
+                    </span>
+                  }
+                  tone={isOutOfStock(product) ? "out" : "default"}
+                />
+              ))}
+            </RowList>
+          </Section>
+        ) : null}
       </div>
 
-      <div className="mt-6">
-        <h2 className="mb-3 text-base font-medium tracking-tight">{t("business.quickActions")}</h2>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <Quick
-            href="/dashboard/business/sell"
-            label={t("business.newSale")}
-            icon={ShoppingCart}
+      <div className="space-y-9">
+        <ProfitSection pnl={pnl} fmt={fmt} />
+
+        <Section
+          id="cash"
+          title={t("business.cashPositionTitle")}
+          note={t("business.cashPositionSubtitle")}
+          className="scroll-mt-[calc(var(--top-bar)+1rem)]"
+        >
+          <CashBalance cash={cash} fmt={fmt} />
+          <h3 className="mt-5 mb-2 text-sm font-medium first-letter:uppercase">
+            {t("business.cashPeriodMovements", { when })}
+          </h3>
+          <SumLines
+            fmt={fmt}
+            lines={[
+              { label: t("business.cashIncome"), value: cash.cashIncome },
+              { label: t("business.bankIncome"), value: cash.bankIncome },
+              { label: t("business.cashInventoryOut"), value: cash.inventoryPurchases, minus: true },
+              { label: t("business.cashExpensesOut"), value: cash.totalExpenses, minus: true },
+            ]}
           />
-          <Quick
-            href="/dashboard/business/sell?modo=casa"
-            label={t("business.houseAction")}
-            icon={House}
+        </Section>
+
+        <Section title={t("business.revenueVsPurchases")} note={t("business.chartClickMonth")}>
+          <BusinessRevenuePurchasesChart
+            data={chartMonths}
+            activeKey={activeMonthKey}
+            onSelectMonth={(key) => {
+              const [y, mo] = key.split("-").map(Number);
+              onPeriodChange(monthToInsightsPeriod(y, mo));
+            }}
           />
-          <Quick
-            href="/dashboard/business/purchases/new"
-            label={t("business.newPurchase")}
-            icon={Boxes}
+        </Section>
+
+        <Section title={t("business.topProductsPeriod", { when })}>
+          <HorizontalBarChart
+            data={data.topProducts.map((p) => ({ name: p.productName, total: p.revenue }))}
+            emptyLabel={t("business.noSalesInPeriod")}
           />
-          <Quick
-            href="/dashboard/business/expenses"
-            label={t("business.newExpense")}
-            icon={Receipt}
-          />
-          <Quick
-            href="/dashboard/business/products"
-            label={t("business.manageProducts")}
-            icon={Package}
-          />
-        </div>
+        </Section>
       </div>
     </div>
   );
 }
 
-function Quick({
-  href,
-  label,
-  icon: Icon,
-}: {
-  href: string;
-  label: string;
-  icon: typeof Package;
-}) {
+type SumLine = { label: string; value: number; minus?: boolean; result?: boolean; hint?: string };
+
+/** The sum as it would be written by hand: what adds, what takes away, what is left. */
+function SumLines({ lines, fmt }: { lines: SumLine[]; fmt: Fmt }) {
   return (
-    <Link
-      href={href}
-      className="group flex min-h-16 items-center gap-3 rounded-xl border border-border bg-card p-4 text-sm font-medium transition-transform duration-200 hover:-translate-y-0.5"
-    >
-      <span className="flex size-10 items-center justify-center rounded-lg bg-primary/8 text-primary">
-        <Icon className="size-5" aria-hidden />
-      </span>
-      {label}
-    </Link>
+    <dl className="rounded-xl border border-border bg-card px-4 py-1.5">
+      {lines.map((line) => (
+        <div
+          key={line.label}
+          className={cn(
+            "flex items-baseline justify-between gap-4 py-2 text-sm",
+            line.result && "mb-1.5 border-t border-foreground/40 pt-2.5 font-semibold last:mb-0"
+          )}
+        >
+          <dt className="min-w-0">
+            {line.label}
+            {line.hint ? (
+              <span className="block text-xs font-normal text-muted-foreground">{line.hint}</span>
+            ) : null}
+          </dt>
+          <dd
+            className={cn(
+              "shrink-0 tabular-nums",
+              line.result && "text-base",
+              line.value < 0 && "text-destructive"
+            )}
+          >
+            {line.minus && line.value > 0 ? `− ${fmt(line.value)}` : fmt(line.value)}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function ProfitSection({ pnl, fmt }: { pnl: BusinessPnl; fmt: Fmt }) {
+  const { t } = useT();
+
+  const notes: string[] = [];
+  if (pnl.creditPending > 0) {
+    notes.push(t("business.pnlNoteCredit", { amount: fmt(pnl.creditPending) }));
+  }
+  if (pnl.cogsEstimated > 0) {
+    notes.push(t("business.pnlNoteEstimated", { amount: fmt(pnl.cogsEstimated) }));
+  }
+  if (pnl.missingCostLines > 0) {
+    notes.push(t("business.pnlNoteMissingCost", { count: pnl.missingCostLines }));
+  }
+  if (pnl.inventoryAdjustments >= 0.005) {
+    notes.push(t("business.pnlNoteShortage", { amount: fmt(pnl.inventoryAdjustments) }));
+  } else if (pnl.inventoryAdjustments <= -0.005) {
+    notes.push(t("business.pnlNoteSurplus", { amount: fmt(-pnl.inventoryAdjustments) }));
+  }
+  if (pnl.personalUseGoods >= 0.005) {
+    notes.push(t("business.pnlNotePersonalGoods", { amount: fmt(pnl.personalUseGoods) }));
+  }
+
+  return (
+    <Section title={t("business.pnlTitle")}>
+      <SumLines
+        fmt={fmt}
+        lines={[
+          { label: t("business.pnlRevenue"), value: pnl.revenue },
+          { label: t("business.pnlCogs"), value: pnl.cogs, minus: true },
+          { label: t("business.pnlGrossProfit"), value: pnl.grossProfit, result: true },
+          { label: t("business.pnlOperatingExpenses"), value: pnl.operatingExpenses, minus: true },
+          { label: t("business.pnlFinancialExpenses"), value: pnl.financialExpenses, minus: true },
+          { label: t("business.pnlStoreProfit"), value: pnl.storeProfit, result: true },
+          { label: t("business.pnlPersonalExpenses"), value: pnl.personalExpenses, minus: true },
+          { label: t("business.pnlNetProfit"), value: pnl.netProfit, result: true },
+        ]}
+      />
+      {notes.length > 0 ? (
+        <details className="group mt-2">
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium underline underline-offset-4">
+            {t("business.pnlNotesTitle")}
+          </summary>
+          <ul className="list-disc space-y-2 pb-2 pl-5 text-sm text-muted-foreground">
+            {notes.map((note) => (
+              <li key={note}>{note}</li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </Section>
   );
 }

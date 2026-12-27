@@ -3,8 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { PendingLabel } from "@/components/ui/pending-label";
+import { useT } from "@/hooks/useTranslations";
 import { createClient } from "@/lib/client";
+import { markSigningOut } from "@/lib/signing-out";
 import { isSupabaseConfigured } from "@/lib/supabase-config";
 
 export function useSignOut() {
@@ -15,6 +17,7 @@ export function useSignOut() {
     setPending(true);
     if (isSupabaseConfigured()) {
       const supabase = createClient();
+      markSigningOut(true);
       await supabase.auth.signOut();
     }
     router.push("/login");
@@ -25,21 +28,18 @@ export function useSignOut() {
 }
 
 export function SignOutButton({ className }: { className?: string }) {
+  const { t } = useT();
   const { signOut, pending } = useSignOut();
 
   return (
     <Button
       type="button"
       variant="outline"
-      size="sm"
       disabled={pending}
       onClick={signOut}
-      className={cn(
-        "border-border bg-background/80 text-foreground hover:bg-muted",
-        className
-      )}
+      className={className}
     >
-      {pending ? "Signing out…" : "Sign out"}
+      {pending ? <PendingLabel label={t("auth.signingOut")} /> : t("auth.signOut")}
     </Button>
   );
 }

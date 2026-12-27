@@ -7,9 +7,10 @@ type PendingLabelProps = {
   spinnerClassName?: string;
 };
 
+/** `data-slot` lets the button keep its color while it works, instead of looking disabled. */
 export function PendingLabel({ label, className, spinnerClassName }: PendingLabelProps) {
   return (
-    <span className={cn("inline-flex items-center gap-2", className)}>
+    <span data-slot="pending" className={cn("inline-flex items-center gap-2.5", className)}>
       <Spinner className={spinnerClassName} />
       {label}
     </span>

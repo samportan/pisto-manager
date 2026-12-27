@@ -2,63 +2,105 @@
 
 import * as React from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { HandCoins, Pencil, Plus, Search, Trash2, Wallet } from "lucide-react";
+import { Phone } from "lucide-react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 
-import { AddContactSheet } from "@/components/business/add-contact-sheet";
-import { CustomerDebtSheet } from "@/components/business/customer-debt-sheet";
-import { EditContactSheet } from "@/components/business/edit-contact-sheet";
-import { SupplierDebtSheet } from "@/components/business/supplier-debt-sheet";
-import { PageHeader } from "@/components/business/page-header";
+import { ContactSheet } from "@/components/business/contact-sheet";
 import { DataTable } from "@/components/business/data-table";
-import { Badge } from "@/components/ui/badge";
+import { DetailTotal, Facts } from "@/components/business/detail";
+import { FilterToggle, ListFilterBar } from "@/components/business/list-filter-bar";
+import { ListPage } from "@/components/business/list-page";
+import { CustomerDebtSheet, SupplierDebtSheet } from "@/components/business/payment-sheets";
+import { SheetActions, SheetBody, SideSheet } from "@/components/business/sheet-form";
 import { Button } from "@/components/ui/button";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { Input } from "@/components/ui/input";
+import { EmptyState } from "@/components/ui/load-state";
+import { useAppToast } from "@/hooks/useAppToast";
 import { useContacts } from "@/hooks/useContacts";
+import { useLastValue } from "@/hooks/useLastValue";
 import { useSupplierBalances } from "@/hooks/usePurchasePayments";
 import { useCustomerBalances } from "@/hooks/useSales";
 import { useT } from "@/hooks/useTranslations";
-import { useAppToast } from "@/hooks/useAppToast";
 import type { Contact } from "@/lib/db/contacts";
 import { formatMoneyDisplay } from "@/lib/format-money";
+import { sumMoney } from "@/lib/money";
+import { matchesSearch } from "@/lib/search";
 
-function typeVariant(t: Contact["type"]): "secondary" | "outline" | "accent" {
-  if (t === "customer") return "secondary";
-  if (t === "supplier") return "outline";
-  return "accent";
-}
+type Balances = { owesYou: number; youOwe: number };
 
-function isCustomerContact(c: Contact): boolean {
-  return c.type === "customer" || c.type === "both";
-}
-
-function isSupplierContact(c: Contact): boolean {
-  return c.type === "supplier" || c.type === "both";
-}
+const TYPE_LABEL: Record<Contact["type"], string> = {
+  customer: "business.customer",
+  supplier: "business.supplier",
+  both: "business.bothTypes",
+};
 
 export function ContactsView() {
   const { t, intlLocale, currency } = useT();
   const toast = useAppToast();
-  const fmt = (v: number) => formatMoneyDisplay(v, { currency, locale: intlLocale });
-  const { contacts, createContact, updateContact, deleteContact, isCreating, isUpdating, isDeleting, isLoading } =
-    useContacts();
-  const { balanceByCustomer } = useCustomerBalances();
-  const { balanceBySupplier } = useSupplierBalances();
-  const [sheetOpen, setSheetOpen] = React.useState(false);
-  const [editContact, setEditContact] = React.useState<Contact | null>(null);
-  const [debtContact, setDebtContact] = React.useState<Contact | null>(null);
-  const [supplierDebtContact, setSupplierDebtContact] = React.useState<Contact | null>(null);
-  const [search, setSearch] = React.useState("");
-  const [deleteId, setDeleteId] = React.useState<string | null>(null);
-
-  const contactTypeLabel = React.useCallback(
-    (type: Contact["type"]) => {
-      if (type === "customer") return t("business.customer");
-      if (type === "supplier") return t("business.supplier");
-      return t("business.both");
-    },
-    [t]
+  const searchParams = useSearchParams();
+  const fmt = React.useCallback(
+    (v: number) => formatMoneyDisplay(v, { currency, locale: intlLocale }),
+    [currency, intlLocale]
   );
+  const {
+    contacts,
+    createContact,
+    updateContact,
+    deleteContact,
+    restoreContact,
+    isCreating,
+    isUpdating,
+    isLoading,
+    error,
+    refetch,
+  } = useContacts();
+  const customers = useCustomerBalances();
+  const suppliers = useSupplierBalances();
+
+  const [formOpen, setFormOpen] = React.useState(false);
+  const [editing, setEditing] = React.useState<Contact | null>(null);
+  const [detail, setDetail] = React.useState<Contact | null>(null);
+  const [collecting, setCollecting] = React.useState<Contact | null>(null);
+  const [paying, setPaying] = React.useState<Contact | null>(null);
+  const [search, setSearch] = React.useState("");
+  const [owingOnly, setOwingOnly] = React.useState(() => searchParams.get("deuda") === "1");
+  const shownDetail = useLastValue(detail);
+
+  const balances = React.useMemo(() => {
+    const map = new Map<string, Balances>();
+    for (const c of contacts) {
+      map.set(c.id, {
+        owesYou:
+          c.type === "supplier"
+            ? 0
+            : Number(customers.balances.find((b) => b.customer_id === c.id)?.balance_due ?? 0),
+        youOwe:
+          c.type === "customer"
+            ? 0
+            : Number(suppliers.balances.find((b) => b.supplier_id === c.id)?.balance_due ?? 0),
+      });
+    }
+    return map;
+  }, [contacts, customers.balances, suppliers.balances]);
+
+  const balanceOf = React.useCallback(
+    (c: Contact) => balances.get(c.id) ?? { owesYou: 0, youOwe: 0 },
+    [balances]
+  );
+
+  const totalOwed = sumMoney(...[...balances.values()].map((b) => b.owesYou));
+
+  const data = React.useMemo(() => {
+    const found = contacts.filter(
+      (c) =>
+        (!owingOnly || balanceOf(c).owesYou > 0) &&
+        matchesSearch(search, c.name, c.phone, c.email)
+    );
+    // Who owes the most comes first.
+    return owingOnly
+      ? found.sort((a, b) => balanceOf(b).owesYou - balanceOf(a).owesYou)
+      : found;
+  }, [balanceOf, contacts, owingOnly, search]);
 
   const columns = React.useMemo<ColumnDef<Contact>[]>(
     () => [
@@ -71,237 +113,277 @@ export function ContactsView() {
         accessorKey: "type",
         header: t("business.type"),
         cell: ({ row }) => (
-          <Badge variant={typeVariant(row.original.type)}>
-            {contactTypeLabel(row.original.type)}
-          </Badge>
+          <span className="text-muted-foreground">{t(TYPE_LABEL[row.original.type])}</span>
         ),
-      },
-      {
-        id: "balance",
-        header: t("business.balanceDue"),
-        meta: { numeric: true },
-        cell: ({ row }) => {
-          const c = row.original;
-          const receivable = isCustomerContact(c) ? balanceByCustomer.get(c.id) : undefined;
-          const payable = isSupplierContact(c) ? balanceBySupplier.get(c.id) : undefined;
-          const showReceivable = !!receivable && receivable.balance_due > 0;
-          const showPayable = !!payable && payable.balance_due > 0;
-          if (!showReceivable && !showPayable) return t("common.empty");
-          const both = showReceivable && showPayable;
-          return (
-            <div className="flex flex-col items-end gap-0.5">
-              {showReceivable ? (
-                <button
-                  type="button"
-                  className="tabular-nums font-medium text-warning hover:underline"
-                  title={t("business.collectCustomerDebt")}
-                  onClick={() => setDebtContact(c)}
-                >
-                  {both ? `${t("business.receivableFromCustomer")}: ` : null}
-                  {fmt(receivable.balance_due)}
-                </button>
-              ) : null}
-              {showPayable ? (
-                <button
-                  type="button"
-                  className="tabular-nums font-medium text-destructive hover:underline"
-                  title={t("business.paySupplierDebt")}
-                  onClick={() => setSupplierDebtContact(c)}
-                >
-                  {both ? `${t("business.payableToSupplier")}: ` : null}
-                  {fmt(payable.balance_due)}
-                </button>
-              ) : null}
-            </div>
-          );
-        },
       },
       {
         accessorKey: "phone",
         header: t("business.phone"),
-        cell: ({ row }) => row.original.phone ?? t("common.empty"),
+        enableSorting: false,
+        cell: ({ row }) => row.original.phone ?? "",
       },
       {
-        accessorKey: "email",
-        header: t("business.email"),
-        cell: ({ row }) => (
-          <span className="max-w-[12rem] truncate text-muted-foreground">
-            {row.original.email ?? t("common.empty")}
-          </span>
-        ),
-      },
-      {
-        id: "actions",
-        header: "",
+        id: "owes",
+        accessorFn: (c) => balanceOf(c).owesYou,
+        header: t("business.receivableFromCustomer"),
+        meta: { numeric: true },
         cell: ({ row }) => {
-          const c = row.original;
-          const bal = balanceByCustomer.get(c.id);
-          const canCollect = isCustomerContact(c) && !!bal && bal.balance_due > 0;
-          const supplierBal = balanceBySupplier.get(c.id);
-          const canPaySupplier =
-            isSupplierContact(c) && !!supplierBal && supplierBal.balance_due > 0;
-          return (
-            <div className="flex justify-end gap-1">
-              {canCollect ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  title={t("business.collectCustomerDebt")}
-                  aria-label={t("business.collectCustomerDebt")}
-                  onClick={() => setDebtContact(c)}
-                >
-                  <Wallet className="size-4" />
-                </Button>
-              ) : null}
-              {canPaySupplier ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  title={t("business.paySupplierDebt")}
-                  aria-label={t("business.paySupplierDebt")}
-                  onClick={() => setSupplierDebtContact(c)}
-                >
-                  <HandCoins className="size-4" />
-                </Button>
-              ) : null}
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setEditContact(c)}
-              >
-                <Pencil className="size-4" />
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="text-destructive hover:text-destructive"
-                onClick={() => setDeleteId(c.id)}
-              >
-                <Trash2 className="size-4" />
-              </Button>
-            </div>
-          );
+          const { owesYou } = balanceOf(row.original);
+          return owesYou > 0 ? <span className="text-sm font-medium">{fmt(owesYou)}</span> : null;
+        },
+      },
+      {
+        id: "owed",
+        accessorFn: (c) => balanceOf(c).youOwe,
+        header: t("business.payableToSupplier"),
+        meta: { numeric: true },
+        cell: ({ row }) => {
+          const { youOwe } = balanceOf(row.original);
+          return youOwe > 0 ? <span className="text-sm font-medium">{fmt(youOwe)}</span> : null;
         },
       },
     ],
-    [balanceByCustomer, balanceBySupplier, contactTypeLabel, fmt, t]
+    [balanceOf, fmt, t]
   );
 
+  function remove(contact: Contact) {
+    void (async () => {
+      setDetail(null);
+      try {
+        await deleteContact(contact.id);
+        toast.undo(
+          "toast.contactDeleted",
+          () => {
+            restoreContact(contact.id).then(
+              () => toast.success("toast.restored"),
+              (err) => toast.errorFrom(err)
+            );
+          },
+          { name: contact.name }
+        );
+      } catch (err) {
+        toast.errorFrom(err, "delete");
+      }
+    })();
+  }
+
+  const shownBalance = shownDetail ? balanceOf(shownDetail) : null;
+
   return (
-    <div className="flex-1">
-      <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
-        <PageHeader
-          title={t("business.contactsTitle")}
-          description={t("business.contactsSubtitle")}
-          actions={
-            <Button type="button" size="sm" className="gap-1.5" onClick={() => setSheetOpen(true)}>
-              <Plus className="size-4" aria-hidden />
-              {t("business.newContact")}
-            </Button>
-          }
-        />
-
-        <div className="mb-6 space-y-1.5">
-          <label
-            htmlFor="contacts-search"
-            className="text-xs text-muted-foreground"
-          >
-            {t("common.search")}
-          </label>
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden
-            />
-            <Input
-              id="contacts-search"
-              type="search"
-              placeholder={t("business.searchContacts")}
-              className="h-10 pl-9"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
+    <ListPage
+      title={t("business.contactsTitle")}
+      primary={{
+        label: t("business.newContact"),
+        onClick: () => {
+          setEditing(null);
+          setFormOpen(true);
+        },
+      }}
+    >
+      <ListFilterBar
+        search={{
+          value: search,
+          onChange: setSearch,
+          placeholder: t("business.searchContacts"),
+        }}
+      />
+      {totalOwed > 0 || owingOnly ? (
+        <div className="mb-4">
+          <FilterToggle pressed={owingOnly} onChange={setOwingOnly}>
+            {t("business.filterOwing", { total: fmt(totalOwed) })}
+          </FilterToggle>
         </div>
+      ) : null}
 
-        <DataTable
-          data={contacts}
-          columns={columns}
-          globalFilter={search}
-          isLoading={isLoading}
-          emptyLabel={t("business.noContacts")}
-        />
-      </div>
-
-      <CustomerDebtSheet
-        contact={debtContact}
-        open={!!debtContact}
-        onOpenChange={(o) => !o && setDebtContact(null)}
+      <DataTable
+        data={data}
+        columns={columns}
+        getKey={(c) => c.id}
+        onOpen={setDetail}
+        renderRow={(c) => {
+          const { owesYou, youOwe } = balanceOf(c);
+          return {
+            title: c.name,
+            detail: [t(TYPE_LABEL[c.type]), c.phone].filter(Boolean).join(" · "),
+            value: owesYou > 0 ? fmt(owesYou) : youOwe > 0 ? fmt(youOwe) : null,
+            valueDetail:
+              owesYou > 0
+                ? t("business.receivableFromCustomer")
+                : youOwe > 0
+                  ? t("business.payableToSupplier")
+                  : null,
+          };
+        }}
+        isLoading={isLoading || (owingOnly && customers.isLoading)}
+        error={error ?? (owingOnly ? customers.error : null)}
+        onRetry={() => {
+          void refetch();
+          void customers.refetch();
+        }}
+        empty={
+          contacts.length === 0 ? (
+            <EmptyState title={t("business.noContacts")} body={t("business.noContactsHint")} />
+          ) : (
+            <EmptyState
+              title={t(
+                owingOnly && !search ? "business.nobodyOwes" : "business.noContactsMatch"
+              )}
+              action={
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setSearch("");
+                    setOwingOnly(false);
+                  }}
+                >
+                  {t("business.seeAll")}
+                </Button>
+              }
+            />
+          )
+        }
       />
 
-      <SupplierDebtSheet
-        contact={supplierDebtContact}
-        open={!!supplierDebtContact}
-        onOpenChange={(o) => !o && setSupplierDebtContact(null)}
-      />
+      <SideSheet
+        open={!!detail}
+        onOpenChange={(o) => !o && setDetail(null)}
+        title={shownDetail?.name ?? ""}
+      >
+        {shownDetail && shownBalance ? (
+          <>
+            <SheetBody>
+              {shownBalance.owesYou > 0 ? (
+                <DetailTotal
+                  amount={fmt(shownBalance.owesYou)}
+                  status={t("business.receivableFromCustomer")}
+                />
+              ) : null}
+              {shownBalance.youOwe > 0 ? (
+                <DetailTotal
+                  amount={fmt(shownBalance.youOwe)}
+                  status={t("business.payableToSupplier")}
+                />
+              ) : null}
+              {shownBalance.owesYou === 0 && shownBalance.youOwe === 0 ? (
+                <p className="text-base">{t("business.noDebt")}</p>
+              ) : null}
+              <Facts
+                items={[
+                  [t("business.type"), t(TYPE_LABEL[shownDetail.type])],
+                  !!shownDetail.phone && [t("business.phone"), shownDetail.phone],
+                  !!shownDetail.email && [t("business.email"), shownDetail.email],
+                ]}
+              />
+              <div className="flex flex-col gap-2">
+                {shownDetail.phone ? (
+                  <Button
+                    variant="outline"
+                    render={<a href={`tel:${shownDetail.phone.replace(/[^\d+]/g, "")}`} />}
+                  >
+                    <Phone aria-hidden />
+                    {t("business.call")}
+                  </Button>
+                ) : null}
+                {shownDetail.type !== "supplier" ? (
+                  <Button
+                    variant="outline"
+                    render={
+                      <Link href={`/dashboard/business/sales?customer=${shownDetail.id}`} />
+                    }
+                  >
+                    {t("business.viewCustomerSales")}
+                  </Button>
+                ) : null}
+                {shownBalance.owesYou > 0 && shownBalance.youOwe > 0 ? (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setPaying(shownDetail);
+                      setDetail(null);
+                    }}
+                  >
+                    {t("business.paySupplierDebt")}
+                  </Button>
+                ) : null}
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                className="-ml-4 text-destructive hover:text-destructive"
+                onClick={() => remove(shownDetail)}
+              >
+                {t("business.removeContact")}
+              </Button>
+            </SheetBody>
+            <SheetActions>
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                className={
+                  shownBalance.owesYou > 0 || shownBalance.youOwe > 0 ? undefined : "flex-1"
+                }
+                onClick={() => {
+                  setEditing(shownDetail);
+                  setFormOpen(true);
+                  setDetail(null);
+                }}
+              >
+                {t("business.editPurchaseShort")}
+              </Button>
+              {shownBalance.owesYou > 0 ? (
+                <Button
+                  type="button"
+                  size="lg"
+                  className="flex-1"
+                  onClick={() => {
+                    setCollecting(shownDetail);
+                    setDetail(null);
+                  }}
+                >
+                  {t("business.recordPayment")}
+                </Button>
+              ) : shownBalance.youOwe > 0 ? (
+                <Button
+                  type="button"
+                  size="lg"
+                  className="flex-1"
+                  onClick={() => {
+                    setPaying(shownDetail);
+                    setDetail(null);
+                  }}
+                >
+                  {t("business.paySupplierDebt")}
+                </Button>
+              ) : null}
+            </SheetActions>
+          </>
+        ) : null}
+      </SideSheet>
 
-      <EditContactSheet
-        contact={editContact}
-        open={!!editContact}
-        onOpenChange={(o) => !o && setEditContact(null)}
-        isSubmitting={isUpdating}
+      <CustomerDebtSheet contact={collecting} onClose={() => setCollecting(null)} />
+      <SupplierDebtSheet contact={paying} onClose={() => setPaying(null)} />
+
+      <ContactSheet
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        contact={editing}
+        isSubmitting={isCreating || isUpdating}
         onSubmit={async (values) => {
-          if (!editContact) return;
           try {
-            await updateContact({ id: editContact.id, patch: values });
-            toast.success("toast.contactUpdated");
-            setEditContact(null);
-          } catch (e) {
-            toast.errorFrom(e);
-            throw e;
+            if (editing) {
+              await updateContact({ id: editing.id, patch: values });
+              toast.success("toast.contactUpdated");
+            } else {
+              await createContact(values);
+              toast.success("toast.contactSaved", { name: values.name });
+            }
+          } catch (err) {
+            toast.errorFrom(err);
+            throw err;
           }
         }}
       />
-
-      <AddContactSheet
-        open={sheetOpen}
-        onOpenChange={setSheetOpen}
-        isSubmitting={isCreating}
-        onSubmit={async (values) => {
-          try {
-            await createContact(values);
-            toast.success("toast.contactSaved");
-            setSheetOpen(false);
-          } catch (e) {
-            toast.errorFrom(e);
-            throw e;
-          }
-        }}
-      />
-
-      <ConfirmDialog
-        open={!!deleteId}
-        onOpenChange={(o) => {
-          if (!o && !isDeleting) setDeleteId(null);
-        }}
-        title={t("business.removeContactTitle")}
-        description={t("business.removeContactDescription")}
-        confirmLabel={t("business.remove")}
-        pendingLabel={t("common.deleting")}
-        variant="destructive"
-        isPending={isDeleting}
-        onConfirm={async () => {
-          if (deleteId) {
-            await deleteContact(deleteId);
-            toast.success("toast.contactDeleted");
-          }
-        }}
-        onError={(err) => toast.errorFrom(err, "delete")}
-      />
-    </div>
+    </ListPage>
   );
 }

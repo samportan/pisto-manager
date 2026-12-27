@@ -1,13 +1,28 @@
-import { cn } from "@/lib/utils"
+import * as React from "react";
 
-function Skeleton({ className, ...props }: React.ComponentProps<"div">) {
+import { cn } from "@/lib/utils";
+
+/**
+ * A pencil bar that ink fills from the left. `index` staggers neighbours so a
+ * group reads as one line being written after another. `still` is for big
+ * blocks (fields, cards): only lines of text get written.
+ */
+function Skeleton({
+  className,
+  index = 0,
+  still,
+  style,
+  ...props
+}: React.ComponentProps<"div"> & { index?: number; still?: boolean }) {
   return (
     <div
       data-slot="skeleton"
-      className={cn("animate-pulse rounded-md bg-muted", className)}
+      aria-hidden
+      className={cn(still ? "bg-pencil-bar" : "writing", "rounded-sm", className)}
+      style={{ "--i": index, ...style } as React.CSSProperties}
       {...props}
     />
-  )
+  );
 }
 
-export { Skeleton }
+export { Skeleton };
