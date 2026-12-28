@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { MoneyInput, moneyInputToNumber } from "@/components/ui/money-input";
 import { useT } from "@/hooks/useTranslations";
 import type { Product } from "@/lib/db/products";
+import { formatUnitCost } from "@/lib/format-money";
 import { formatMoneyInputValue } from "@/lib/money";
 import { packQuantity, rememberedPack, unitCostFromTotal } from "@/lib/purchase-packs";
 import { isDecimalUom } from "@/lib/uom";
@@ -82,12 +83,7 @@ export function PurchaseLineFields({
   const units = row.pack !== null ? packQuantity(row.quantity, row.pack) : null;
   const boxCost = moneyInputToNumber(row.unit_cost);
   const each = units && row.pack ? unitCostFromTotal(boxCost, Number(row.pack)) : 0;
-  const eachText = new Intl.NumberFormat(intlLocale, {
-    style: "currency",
-    currency,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 3,
-  }).format(each);
+  const eachText = formatUnitCost(each, { currency, locale: intlLocale });
 
   return (
     <div className="w-full space-y-3">

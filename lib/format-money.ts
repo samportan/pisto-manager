@@ -43,6 +43,16 @@ export function formatMoneyDisplay(
   return formatMoney(truncated, options);
 }
 
+/** Cost of one unit: up to 3 decimals, so an egg reads $0.158 and milk reads $1.75. */
+export function formatUnitCost(value: number, options?: FormatMoneyOptions) {
+  return new Intl.NumberFormat(resolveIntlLocale(options?.locale), {
+    style: "currency",
+    currency: options?.currency ?? "USD",
+    minimumFractionDigits: MONEY_DISPLAY_SCALE,
+    maximumFractionDigits: 3,
+  }).format(value);
+}
+
 export type FormatDateOptions = Intl.DateTimeFormatOptions & {
   locale?: Locale | string;
 };

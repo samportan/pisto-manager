@@ -40,7 +40,8 @@ import {
   downloadWorkbook,
   todayFilename,
 } from "@/lib/export/business-exports";
-import { formatMoneyDisplay } from "@/lib/format-money";
+import { formatMoneyDisplay, formatUnitCost } from "@/lib/format-money";
+import { savedUnitCost } from "@/lib/purchase-packs";
 
 const METHOD_LABEL: Record<PurchasePaymentMethod, string> = {
   cash: "business.paymentCash",
@@ -123,7 +124,7 @@ function PurchaseDetail({
               {(items.data ?? []).map((row) => {
                 const ordered = Number(row.quantity_ordered);
                 const got = Number(row.quantity_received ?? row.quantity_ordered);
-                const cost = fmt(Number(row.unit_cost));
+                const cost = formatUnitCost(savedUnitCost(row), { currency, locale: intlLocale });
                 return (
                   <DocumentLineRead
                     key={row.id}
