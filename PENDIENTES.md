@@ -6,7 +6,7 @@
 - [ ] Usar la app un día normal y anotar lo que estorbe o no se entienda
 
 **2. Cuidar el dinero y los datos**
-- [ ] Guardar el costo por unidad con más decimales (un huevo de $0.158 cuenta como $0.16 en la ganancia). Preparado y probado en la rama; falta permiso para aplicarlo en producción
+- [x] Guardar el costo por unidad con más decimales (un huevo de $0.158 contaba como $0.16 en la ganancia). Aplicado en producción el 28 de diciembre de 2026 (UTC)
 - [ ] Revisar que el código que ya existía cumpla las reglas nuevas
 - [ ] Agregar más pruebas automáticas de dinero y existencias
 - [ ] Revisar que cada tienda vea solo lo suyo
