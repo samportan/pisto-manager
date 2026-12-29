@@ -16,15 +16,13 @@ export default async function DashboardLayout({
   }
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { data } = await supabase.auth.getClaims();
 
-  if (!user) {
+  if (!data?.claims.sub) {
     redirect("/login");
   }
 
-  const email = user.email ?? null;
+  const email = data.claims.email ?? null;
 
   return (
     <AuthSessionProvider>

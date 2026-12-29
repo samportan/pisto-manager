@@ -29,6 +29,11 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  experimental: {
+    // Loading screens hold no store data, so the phone keeps them all day (seconds).
+    // With the default 5 minutes, a tap after that waited for the server in silence.
+    staleTimes: { static: 24 * 60 * 60 },
+  },
   turbopack: {
     root: projectRoot,
   },

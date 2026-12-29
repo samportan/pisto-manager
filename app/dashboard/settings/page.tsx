@@ -10,10 +10,8 @@ export default async function SettingsPage() {
 
   if (isSupabaseConfigured()) {
     const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    email = user?.email ?? null;
+    const { data } = await supabase.auth.getClaims();
+    email = data?.claims.email ?? null;
   }
 
   return <SettingsProfilePreferences email={email} />;
