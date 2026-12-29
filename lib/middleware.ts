@@ -71,14 +71,15 @@ export async function updateSession(request: NextRequest) {
     }
   )
 
-  // Do not run code between createServerClient and supabase.auth.getUser().
+  // Do not run code between createServerClient and supabase.auth.getClaims().
   // A simple mistake could make it very hard to debug issues with users being
   // randomly logged out.
 
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser()
+  // Checks the signature here instead of asking Supabase on every screen change.
+  // An expired session is still renewed or rejected by Supabase, and the database
+  // checks every read and write on its own.
+  const { data, error: authError } = await supabase.auth.getClaims()
+  const signedIn = Boolean(data?.claims.sub)
 
   logSupabaseConnectionOnce(!authError, authError?.message)
 
@@ -88,7 +89,7 @@ export async function updateSession(request: NextRequest) {
     pathname.startsWith("/signup") ||
     pathname.startsWith("/auth")
 
-  if (!user && !isPublic) {
+  if (!signedIn && !isPublic) {
     const url = request.nextUrl.clone()
     url.pathname = "/login"
     url.searchParams.set("next", pathname)
@@ -97,7 +98,7 @@ export async function updateSession(request: NextRequest) {
   }
 
   if (
-    user &&
+    signedIn &&
     (pathname.startsWith("/login") || pathname.startsWith("/signup"))
   ) {
     const url = request.nextUrl.clone()

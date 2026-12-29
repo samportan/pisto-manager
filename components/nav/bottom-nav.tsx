@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { Ellipsis, Settings } from "lucide-react";
 import {
@@ -27,7 +27,7 @@ const moreItems = [
 ];
 
 const itemClass =
-  "relative flex min-h-14 w-full flex-col items-center justify-center gap-1 px-1 text-[0.7rem] outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50";
+  "relative isolate flex min-h-14 w-full flex-col items-center justify-center gap-1 px-1 text-[0.7rem] outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50";
 
 function ActiveMark({ active }: { active: boolean }) {
   return active ? (
@@ -35,11 +35,32 @@ function ActiveMark({ active }: { active: boolean }) {
   ) : null;
 }
 
+/** Answers the tap at once while the next screen is still on its way. Goes inside a Link. */
+function TapMark({ active, bar = false }: { active: boolean; bar?: boolean }) {
+  const { pending } = useLinkStatus();
+  return (
+    <>
+      {pending ? (
+        <span
+          aria-hidden
+          data-tap-pending
+          className="absolute inset-x-1 inset-y-0.5 -z-10 rounded-lg bg-muted"
+        />
+      ) : null}
+      {bar ? <ActiveMark active={active || pending} /> : null}
+    </>
+  );
+}
+
 export function BottomNav() {
   const pathname = usePathname();
   const { t } = useT();
   const prefetchRoute = usePrefetchBusinessRoute();
-  const [moreOpen, setMoreOpen] = React.useState(false);
+  // The screen where "Más" was opened: it closes by itself once the next one arrives.
+  const [moreOpenAt, setMoreOpenAt] = React.useState<string | null>(null);
+  if (moreOpenAt !== null && moreOpenAt !== pathname) setMoreOpenAt(null);
+  const moreOpen = moreOpenAt === pathname;
+  const setMoreOpen = (open: boolean) => setMoreOpenAt(open ? pathname : null);
   const moreActive = moreItems.some((item) => isNavActive(pathname, item.href));
 
   return (
@@ -62,15 +83,18 @@ export function BottomNav() {
                   <Link
                     href={item.href}
                     aria-current={active ? "page" : undefined}
-                    onClick={() => setMoreOpen(false)}
+                    onClick={() => {
+                      if (item.href === pathname) setMoreOpen(false);
+                    }}
                     onPointerDown={() => prefetchRoute(item.href)}
                     className={cn(
-                      "flex min-h-12 items-center gap-3 rounded-lg px-3 text-base",
+                      "relative isolate flex min-h-12 items-center gap-3 rounded-lg px-3 text-base",
                       active ? "bg-muted font-medium" : "hover:bg-muted active:bg-muted"
                     )}
                   >
                     <Icon className="size-5 text-muted-foreground" aria-hidden />
                     {t(item.titleKey)}
+                    <TapMark active={active} />
                   </Link>
                 </li>
               );
@@ -112,7 +136,7 @@ export function BottomNav() {
                     <Icon className="size-[1.35rem]" aria-hidden />
                   )}
                   <span className="max-w-full truncate leading-none">{t(item.titleKey)}</span>
-                  <ActiveMark active={active} />
+                  <TapMark active={active} bar />
                 </Link>
               </li>
             );
